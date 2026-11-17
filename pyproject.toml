@@ -1,0 +1,28 @@
+[project]
+name = "dlmdec"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Hiroyuki Deguchi", email = "deguchi@tohoku.ac.jp" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "accelerate>=1.15.0",
+    "torch>=2.15.0",
+    "transformers>=5.22.1",
+]
+
+[project.scripts]
+dlmdec = "dlmdec:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ptpython>=3.0.32",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+]
