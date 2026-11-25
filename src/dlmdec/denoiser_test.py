@@ -1,7 +1,9 @@
 import pytest
 import torch
+from pytest_mock import MockerFixture
 
 from dlmdec.rng import new_rng
+from dlmdec.samplers.kernels import AncestralUniform
 from dlmdec.samplers.positions import All, ScheduledBernoulli
 from dlmdec.samplers.schedules import Linear
 from dlmdec.samplers.tokens import Argmax, Categorical
@@ -68,3 +70,31 @@ class TestDenoiser:
             state = denoiser.step(state, logits, [rng])
 
         assert (state.tokens != mask_id).all()
+
+    def test_step_reverse_kernel(self, mocker: MockerFixture) -> None:
+        state = DenoiseState(torch.tensor([[0]]), torch.tensor([[True]]))
+        logits = torch.tensor([[[1.0, 0.0]]])
+        kernel = AncestralUniform(Linear(4))
+        token_sampler = Argmax()
+        position_sampler = All()
+        denoiser = Denoiser(
+            token_sampler,
+            position_sampler,
+            UpdateStrategy.RESAMPLE,
+            reverse_kernel=kernel,
+        )
+        kernel_logits = mocker.spy(kernel, "logits")
+        token_sample = mocker.spy(token_sampler, "sample")
+        pos_sample = mocker.spy(position_sampler, "sample")
+
+        denoiser.step(state, logits, [])
+
+        token_call = token_sample.call_args
+        pos_call = pos_sample.call_args
+        assert token_call is not None
+        assert pos_call is not None
+
+        _, token_logits, _ = token_call.args
+        _, pos_logits, _, _ = pos_call.args
+        torch.testing.assert_close(token_logits, kernel_logits.spy_return)
+        torch.testing.assert_close(pos_logits, kernel_logits.spy_return)
