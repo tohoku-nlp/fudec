@@ -2,25 +2,17 @@ import pytest
 import torch
 
 from dlmdec.rng import new_rng
+from dlmdec.samplers import topk
 from dlmdec.samplers.schedules import Linear
-from dlmdec.state import DenoiseState
+from dlmdec.state import DenoiseState, Step
 
 from .positions import (
     All,
-    ConfidenceGain,
+    ConfidenceGainMax,
     ConfidenceProb,
+    Random,
     ScheduledBernoulli,
-    _topk_mask,
 )
-
-
-def test_topk_mask() -> None:
-    scores = torch.tensor([[0.9, 0.8, 0.7]])
-    noise_mask = torch.tensor([[True, False, True]])
-
-    actual = _topk_mask(scores, noise_mask, k=4)
-
-    torch.testing.assert_close(actual, noise_mask)
 
 
 class TestAll:
@@ -39,24 +31,26 @@ class TestAll:
         logits = torch.zeros((bsz, blk_len, vsz))
         sampled_tokens = torch.ones((bsz, blk_len), dtype=torch.long)
 
-        actual = All().sample(state, logits, sampled_tokens, [])
+        actual = All().sample(state, logits, sampled_tokens, Step(0, 1), [])
 
         torch.testing.assert_close(actual, noise_mask)
 
 
 class TestScheduledBernoulli:
     @pytest.mark.parametrize(
-        ("step", "expected"),
+        ("index", "expected"),
         [(0, 1 / 4), (1, 1 / 3), (2, 1 / 2), (3, 1.0)],
     )
-    def test_sample(self, step: int, expected: float) -> None:
+    def test_sample(self, index: int, expected: float) -> None:
         blk_len = 8192
         tokens = torch.zeros((1, blk_len), dtype=torch.long)
-        state = DenoiseState(tokens, torch.ones_like(tokens, dtype=torch.bool), step)
+        state = DenoiseState(tokens, torch.ones_like(tokens, dtype=torch.bool))
         logits = torch.zeros((1, blk_len, 2))
         rng = new_rng(0, torch.device("cpu"))
 
-        actual = ScheduledBernoulli(Linear(4)).sample(state, logits, tokens, [rng])
+        actual = ScheduledBernoulli(Linear()).sample(
+            state, logits, tokens, Step(index, 4), [rng]
+        )
 
         assert actual.float().mean().item() == pytest.approx(expected, abs=0.03)
 
@@ -67,12 +61,14 @@ class TestScheduledBernoulli:
         logits = torch.zeros((1, 4, 2))
         rng = new_rng(0, torch.device("cpu"))
 
-        actual = ScheduledBernoulli(Linear(1)).sample(state, logits, tokens, [rng])
+        actual = ScheduledBernoulli(Linear()).sample(
+            state, logits, tokens, Step(0, 1), [rng]
+        )
 
         torch.testing.assert_close(actual, noise_mask)
 
 
-class TestConfidenceGain:
+class TestConfidenceGainMax:
     def test_selection(self) -> None:
         bsz, blk_len, vsz = 2, 4, 2
         probs = torch.tensor(
@@ -95,7 +91,9 @@ class TestConfidenceGain:
         )
         sampled_tokens = torch.ones((bsz, blk_len), dtype=torch.long)
 
-        actual = ConfidenceGain(k=2).sample(state, logits, sampled_tokens, [])
+        actual = ConfidenceGainMax(topk.Fixed(2)).sample(
+            state, logits, sampled_tokens, Step(0, 1), []
+        )
 
         expected = torch.tensor(
             [
@@ -114,7 +112,49 @@ class TestConfidenceProb:
         )
         sampled_tokens = torch.tensor([[1, 0, 0]])
 
-        actual = ConfidenceProb(1).sample(state, probs.log(), sampled_tokens, [])
+        actual = ConfidenceProb(topk.BalancedCeil()).sample(
+            state, probs.log(), sampled_tokens, Step(1, 3), []
+        )
 
-        expected = torch.tensor([[False, True, False]])
+        expected = torch.tensor([[False, True, True]])
         torch.testing.assert_close(actual, expected)
+
+
+class TestRandom:
+    def test_sample(self) -> None:
+        tokens = torch.zeros((2, 5), dtype=torch.long)
+        noise_mask = torch.tensor(
+            [[True, False, True, True, True], [False, True, False, False, True]]
+        )
+        state = DenoiseState(tokens, noise_mask)
+        logits = torch.zeros((2, 5, 2))
+        device = torch.device("cpu")
+        rngs = [new_rng(0, device), new_rng(1, device)]
+
+        actual = Random(topk.BalancedCeil()).sample(
+            state, logits, tokens, Step(0, 2), rngs
+        )
+
+        torch.testing.assert_close(actual.sum(dim=-1), torch.tensor([2, 1]))
+        assert not (actual & ~noise_mask).any()
+
+    def test_sample_batch_independence(self) -> None:
+        tokens = torch.zeros((2, 16), dtype=torch.long)
+        state = DenoiseState(tokens, torch.ones_like(tokens, dtype=torch.bool))
+        logits = torch.zeros((2, 16, 2))
+        step = Step(0, 1)
+        device = torch.device("cpu")
+        sampler = Random(topk.Fixed(4))
+
+        batched = sampler.sample(
+            state, logits, tokens, step, [new_rng(0, device), new_rng(1, device)]
+        )
+        single = sampler.sample(
+            state.select(torch.tensor([1])),
+            logits[1:],
+            tokens[1:],
+            step,
+            [new_rng(1, device)],
+        )
+
+        torch.testing.assert_close(single, batched[1:])

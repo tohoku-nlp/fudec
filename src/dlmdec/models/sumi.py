@@ -126,11 +126,11 @@ class Sumi(Model[SumiState]):
     def forward(
         self, tokens: Tensor, span: slice, state: SumiState
     ) -> tuple[Tensor, SumiState]:
-        """Computes logits for a response span.
+        """Computes logits for an output span.
 
         Args:
-            tokens (Tensor): Response canvas token IDs with shape `(bsz, seq_len)`.
-            span (slice): Contiguous span indexed from the start of the response.
+            tokens (Tensor): Output canvas token IDs with shape `(bsz, seq_len)`.
+            span (slice): Contiguous span indexed from the start of the output canvas.
             state (SumiState): Model runtime state.
 
         Returns:
@@ -177,10 +177,10 @@ class Sumi(Model[SumiState]):
 
     @override
     def commit(self, tokens: Tensor, state: SumiState) -> SumiState:
-        """Commits completed response tokens.
+        """Commits completed output tokens.
 
         Args:
-            tokens (Tensor): Newly completed response token IDs with shape
+            tokens (Tensor): Newly completed output token IDs with shape
                 `(bsz, blk_len)`.
             state (SumiState): Model runtime state.
 

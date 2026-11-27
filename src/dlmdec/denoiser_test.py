@@ -7,20 +7,20 @@ from dlmdec.samplers.kernels import AncestralUniform
 from dlmdec.samplers.positions import All, ScheduledBernoulli
 from dlmdec.samplers.schedules import Linear
 from dlmdec.samplers.tokens import Argmax, Categorical
-from dlmdec.state import DenoiseState
+from dlmdec.state import DenoiseState, Step
 
-from .denoiser import Denoiser, UpdateStrategy
+from .denoiser import Commit, CommitUnmasked, Denoiser, Resample, UpdateStrategy
 
 
 class TestDenoiser:
     @pytest.mark.parametrize(
         ("strategy", "expected_mask"),
         [
-            (UpdateStrategy.RESAMPLE, [True, False, True]),
-            (UpdateStrategy.COMMIT, [False, False, False]),
+            (Resample(), [True, False, True]),
+            (Commit(), [False, False, False]),
         ],
     )
-    def test_step(self, strategy: UpdateStrategy, expected_mask: list[bool]) -> None:
+    def test_denoise(self, strategy: UpdateStrategy, expected_mask: list[bool]) -> None:
         bsz, blk_len = 1, 3
         state = DenoiseState(
             tokens=torch.zeros((bsz, blk_len), dtype=torch.long),
@@ -41,19 +41,30 @@ class TestDenoiser:
             update_strategy=strategy,
         )
 
-        actual = denoiser.step(state, logits, [])
+        actual = denoiser.denoise(state, logits, Step(0, 1), [])
 
         torch.testing.assert_close(actual.tokens, torch.tensor([[1, 0, 1]]))
         torch.testing.assert_close(actual.noise_mask, torch.tensor([expected_mask]))
-        assert actual.step == 1
 
         torch.testing.assert_close(state.tokens, torch.zeros_like(state.tokens))
         torch.testing.assert_close(
             state.noise_mask, torch.tensor([[True, False, True]])
         )
-        assert state.step == 0
 
-    def test_step_masked_ancestral(self) -> None:
+    def test_denoise_commit_unmasked(self) -> None:
+        mask_id = 0
+        state = DenoiseState(
+            torch.tensor([[mask_id, mask_id]]),
+            torch.tensor([[True, True]]),
+        )
+        logits = torch.tensor([[[1.0, 0.0], [0.0, 1.0]]])
+        denoiser = Denoiser(Argmax(), All(), CommitUnmasked(mask_id))
+
+        actual = denoiser.denoise(state, logits, Step(0, 2), [])
+
+        torch.testing.assert_close(actual.noise_mask, torch.tensor([[True, False]]))
+
+    def test_denoise_masked_ancestral(self) -> None:
         num_steps = 4
         mask_id = 0
         tokens = torch.full((1, 32), mask_id, dtype=torch.long)
@@ -62,39 +73,39 @@ class TestDenoiser:
         rng = new_rng(0, torch.device("cpu"))
         denoiser = Denoiser(
             Categorical(),
-            ScheduledBernoulli(Linear(num_steps)),
-            UpdateStrategy.COMMIT,
+            ScheduledBernoulli(Linear()),
+            Commit(),
         )
 
-        for _ in range(num_steps):
-            state = denoiser.step(state, logits, [rng])
+        for step in Step.iter(num_steps):
+            state = denoiser.denoise(state, logits, step, [rng])
 
         assert (state.tokens != mask_id).all()
 
-    def test_step_reverse_kernel(self, mocker: MockerFixture) -> None:
+    def test_denoise_reverse_kernel(self, mocker: MockerFixture) -> None:
         state = DenoiseState(torch.tensor([[0]]), torch.tensor([[True]]))
         logits = torch.tensor([[[1.0, 0.0]]])
-        kernel = AncestralUniform(Linear(4))
+        kernel = AncestralUniform(Linear())
         token_sampler = Argmax()
         position_sampler = All()
         denoiser = Denoiser(
             token_sampler,
             position_sampler,
-            UpdateStrategy.RESAMPLE,
+            Resample(),
             reverse_kernel=kernel,
         )
         kernel_logits = mocker.spy(kernel, "logits")
         token_sample = mocker.spy(token_sampler, "sample")
         pos_sample = mocker.spy(position_sampler, "sample")
 
-        denoiser.step(state, logits, [])
+        denoiser.denoise(state, logits, Step(0, 4), [])
 
         token_call = token_sample.call_args
         pos_call = pos_sample.call_args
         assert token_call is not None
         assert pos_call is not None
 
-        _, token_logits, _ = token_call.args
-        _, pos_logits, _, _ = pos_call.args
+        token_logits, _ = token_call.args
+        _, pos_logits, _, _, _ = pos_call.args
         torch.testing.assert_close(token_logits, kernel_logits.spy_return)
         torch.testing.assert_close(pos_logits, kernel_logits.spy_return)

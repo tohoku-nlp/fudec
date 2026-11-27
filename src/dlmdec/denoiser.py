@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from enum import StrEnum, auto
+from typing import assert_never
 
 import torch
 from torch import Tensor
@@ -7,20 +7,31 @@ from torch import Tensor
 from dlmdec.samplers.kernels import AncestralUniform
 from dlmdec.samplers.positions import PositionSampler
 from dlmdec.samplers.tokens import TokenSampler
-from dlmdec.state import DenoiseState
+from dlmdec.state import DenoiseState, Step
 
 
-class UpdateStrategy(StrEnum):
-    """Strategy for updates.
+@dataclass(frozen=True)
+class Resample:
+    """Keeps selected positions available for later updates."""
+
+
+@dataclass(frozen=True)
+class Commit:
+    """Commits all selected positions."""
+
+
+@dataclass(frozen=True)
+class CommitUnmasked:
+    """Commits selected positions whose proposed token is not MASK.
 
     Attributes:
-        RESAMPLE (UpdateStrategy): Update selected positions and keep them eligible.
-        COMMIT (UpdateStrategy): Update selected positions and exclude them
-            from later updates.
+        mask_id (int): Mask token ID.
     """
 
-    RESAMPLE = auto()
-    COMMIT = auto()
+    mask_id: int
+
+
+type UpdateStrategy = Resample | Commit | CommitUnmasked
 
 
 @dataclass
@@ -40,14 +51,19 @@ class Denoiser:
     update_strategy: UpdateStrategy
     reverse_kernel: AncestralUniform | None = None
 
-    def step(
-        self, state: DenoiseState, logits: Tensor, rngs: list[torch.Generator]
+    def denoise(
+        self,
+        state: DenoiseState,
+        logits: Tensor,
+        step: Step,
+        rngs: list[torch.Generator],
     ) -> DenoiseState:
-        """Computes one denoising step.
+        """Denoises tokens for one step.
 
         Args:
             state (DenoiseState): Current denoising state.
             logits (Tensor): Model logits with shape `(bsz, blk_len, vsz)`.
+            step (Step): Current denoising step.
             rngs (list[torch.Generator]): Random number generators per sequence.
 
         Returns:
@@ -57,21 +73,24 @@ class Denoiser:
         if self.reverse_kernel is None:
             proposal_logits = logits
         else:
-            proposal_logits = self.reverse_kernel.logits(state, logits)
+            proposal_logits = self.reverse_kernel.logits(state, logits, step)
 
-        sampled_tokens = self.token_sampler.sample(state, proposal_logits, rngs)
-        update_mask = self.position_sampler.sample(
-            state, proposal_logits, sampled_tokens, rngs
+        sampled_tokens = self.token_sampler.sample(proposal_logits, rngs)
+        selected_mask = self.position_sampler.sample(
+            state, proposal_logits, sampled_tokens, step, rngs
         )
 
         match self.update_strategy:
-            case UpdateStrategy.RESAMPLE:
+            case Resample():
                 noise_mask = state.noise_mask
-            case UpdateStrategy.COMMIT:
-                noise_mask = state.noise_mask & ~update_mask
+            case Commit():
+                noise_mask = state.noise_mask & ~selected_mask
+            case CommitUnmasked(mask_id=mask_id):
+                commit_mask = selected_mask & (sampled_tokens != mask_id)
+                noise_mask = state.noise_mask & ~commit_mask
+            case _ as unreachable:
+                assert_never(unreachable)
 
         return DenoiseState(
-            tokens=torch.where(update_mask, sampled_tokens, state.tokens),
-            noise_mask=noise_mask,
-            step=state.step + 1,
+            torch.where(selected_mask, sampled_tokens, state.tokens), noise_mask
         )

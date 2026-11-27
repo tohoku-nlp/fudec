@@ -1,7 +1,8 @@
 import pytest
 import torch
-from transformers import AutoConfig, AutoModelForMaskGeneration
+from transformers import AutoConfig, AutoModel, AutoModelForMaskGeneration
 
+from dlmdec.models.llada import Llada
 from dlmdec.models.sumi import Sumi
 
 
@@ -26,3 +27,26 @@ def model_sumi() -> Sumi:
         model = AutoModelForMaskGeneration.from_config(config, trust_remote_code=True)
 
     return Sumi(model.eval())
+
+
+@pytest.fixture(scope="module")
+def model_llada() -> Llada:
+    repo = "GSAI-ML/LLaDA-8B-Instruct"
+    config = AutoConfig.from_pretrained(repo, trust_remote_code=True)
+    config.vocab_size = 128
+    config.embedding_size = 128
+    config.d_model = 32
+    config.mlp_hidden_size = 64
+    config.n_layers = 2
+    config.n_heads = 4
+    config.n_kv_heads = 4
+    config.max_sequence_length = 64
+    config.pad_token_id = 2
+    config.eos_token_id = 2
+    config.mask_token_id = 3
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(0)
+        model = AutoModel.from_config(config, trust_remote_code=True)
+
+    return Llada(model.eval())

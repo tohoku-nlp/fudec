@@ -10,7 +10,7 @@ from dlmdec.denoiser import Denoiser
 from dlmdec.models.base import Model, ModelState
 from dlmdec.profiler import Profiler
 from dlmdec.samplers.tokens import TokenSampler
-from dlmdec.state import DenoiseState
+from dlmdec.state import DenoiseState, Step
 from dlmdec.types.check import check_positive
 
 
@@ -113,6 +113,9 @@ class DecoderDlm(Decoder):
             sampling temperature. To adjust only sampling temperature, use
             `Categorical.temperature` without a temperature processor.
         """
+        if len(inputs) == 0 and len(rngs) == 0:
+            return []
+
         blk_len = self.max_new_tokens if self.blk_len is None else self.blk_len
         num_blks = (self.max_new_tokens + blk_len - 1) // blk_len
         seq_len = num_blks * blk_len
@@ -173,11 +176,11 @@ class DecoderDlm(Decoder):
         rngs: list[torch.Generator],
         logits_processor: LogitsProcessorList | None,
     ) -> Tensor:
-        """Denoises one response block.
+        """Denoises one output block.
 
         Args:
-            tokens (Tensor): Response canvas token IDs with shape `(bsz, seq_len)`.
-            span (slice): Response span to denoise.
+            tokens (Tensor): Output canvas token IDs with shape `(bsz, seq_len)`.
+            span (slice): Output span to denoise.
             model (Model[S]): Diffusion language model.
             model_state (S): Model runtime state.
             rngs (list[torch.Generator]): Random number generators per sequence.
@@ -194,7 +197,7 @@ class DecoderDlm(Decoder):
         rows = torch.arange(tokens.shape[0], device=tokens.device)
         canvas = tokens.clone()
 
-        for step in range(self.num_steps):
+        for step in Step.iter(self.num_steps):
             with (
                 Profiler.current().scope("model"),
                 Profiler.current().measure("forward", nitems=canvas.shape[0]),
@@ -206,15 +209,15 @@ class DecoderDlm(Decoder):
                     state.tokens,
                     # pyrefly: ignore [bad-argument-type]
                     logits,
-                    cur_step=self.num_steps - step,
+                    cur_step=step.remaining_steps(),
                 )
 
-            if step + 1 == self.num_steps:
+            if step.is_final():
                 if self.final_sampler is None:
-                    state = self.denoiser.step(state, logits, rngs)
+                    state = self.denoiser.denoise(state, logits, step, rngs)
                     blk_tokens = state.tokens
                 else:
-                    sampled_tokens = self.final_sampler.sample(state, logits, rngs)
+                    sampled_tokens = self.final_sampler.sample(logits, rngs)
                     blk_tokens = torch.where(
                         state.noise_mask, sampled_tokens, state.tokens
                     )
@@ -222,7 +225,7 @@ class DecoderDlm(Decoder):
                 output[rows] = blk_tokens
                 break
 
-            state = self.denoiser.step(state, logits, rngs)
+            state = self.denoiser.denoise(state, logits, step, rngs)
 
             finished = ~state.noise_mask.any(dim=-1)
             if finished.any():

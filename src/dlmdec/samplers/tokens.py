@@ -5,20 +5,15 @@ from typing import override
 import torch
 from torch import Tensor
 
-from dlmdec.state import DenoiseState
-
 
 class TokenSampler(metaclass=abc.ABCMeta):
     """Samples tokens for each position."""
 
     @abc.abstractmethod
-    def sample(
-        self, state: DenoiseState, logits: Tensor, rngs: list[torch.Generator]
-    ) -> Tensor:
+    def sample(self, logits: Tensor, rngs: list[torch.Generator]) -> Tensor:
         """Samples tokens for each position.
 
         Args:
-            state (DenoiseState): Current denoising state.
             logits (Tensor): Model logits with shape `(bsz, blk_len, vsz)`.
             rngs (list[torch.Generator]): Random number generators per sequence.
 
@@ -32,13 +27,10 @@ class Argmax(TokenSampler):
     """Selects the token with the highest probability for each position."""
 
     @override
-    def sample(
-        self, state: DenoiseState, logits: Tensor, rngs: list[torch.Generator]
-    ) -> Tensor:
+    def sample(self, logits: Tensor, rngs: list[torch.Generator]) -> Tensor:
         """Selects the token with the highest logit for each position.
 
         Args:
-            state (DenoiseState): Current denoising state.
             logits (Tensor): Model logits with shape `(bsz, blk_len, vsz)`.
             rngs (list[torch.Generator]): Random number generators per sequence.
 
@@ -59,13 +51,10 @@ class Categorical(TokenSampler):
     temperature: float = 1.0
 
     @override
-    def sample(
-        self, state: DenoiseState, logits: Tensor, rngs: list[torch.Generator]
-    ) -> Tensor:
+    def sample(self, logits: Tensor, rngs: list[torch.Generator]) -> Tensor:
         """Samples tokens from categorical distributions.
 
         Args:
-            state (DenoiseState): Current denoising state.
             logits (Tensor): Model logits with shape `(bsz, blk_len, vsz)`.
             rngs (list[torch.Generator]): Random number generators per sequence.
 

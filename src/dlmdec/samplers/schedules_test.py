@@ -6,19 +6,16 @@ from .schedules import Linear
 
 
 class TestLinear:
-    def test_post_init(self) -> None:
-        with pytest.raises(ValueError):
-            Linear(0)
-
     @pytest.mark.parametrize(
-        ("step", "expected"),
+        ("step", "num_steps", "expected"),
         [
-            (0, -math.inf),
-            (1, -math.log(3)),
-            (2, 0.0),
-            (3, math.log(3)),
-            (4, math.inf),
+            (0, 4, -math.inf),
+            (1, 4, -math.log(3)),
+            (2, 4, 0.0),
+            (3, 4, math.log(3)),
+            (4, 4, math.inf),
+            (1, 8, -math.log(7)),
         ],
     )
-    def test_log_snr(self, step: int, expected: float) -> None:
-        assert Linear(4).log_snr(step) == pytest.approx(expected)
+    def test_log_snr(self, step: int, num_steps: int, expected: float) -> None:
+        assert Linear().log_snr(step, num_steps) == pytest.approx(expected)

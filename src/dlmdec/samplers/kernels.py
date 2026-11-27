@@ -5,7 +5,7 @@ import torch
 from torch import Tensor
 
 from dlmdec.samplers.schedules import Schedule
-from dlmdec.state import DenoiseState
+from dlmdec.state import DenoiseState, Step
 
 
 def softplus(x: float) -> float:
@@ -74,20 +74,21 @@ class AncestralUniform:
 
     schedule: Schedule
 
-    def logits(self, state: DenoiseState, logits: Tensor) -> Tensor:
+    def logits(self, state: DenoiseState, logits: Tensor, step: Step) -> Tensor:
         """Computes token logits for the next denoising step.
 
         Args:
             state (DenoiseState): Current denoising state.
             logits (Tensor): Clean token logits with shape `(bsz, blk_len, vsz)`.
+            step (Step): Current denoising step.
 
         Returns:
             Tensor: Reverse transition logits with shape `(bsz, blk_len, vsz)`.
                 Softmax over the vocabulary gives the reverse transition
                 probabilities.
         """
-        log_snr_t = self.schedule.log_snr(state.step)
-        log_snr_s = self.schedule.log_snr(state.step + 1)
+        log_snr_t = self.schedule.log_snr(step.index, step.num_steps)
+        log_snr_s = self.schedule.log_snr(step.index + 1, step.num_steps)
 
         if log_snr_t == log_snr_s:
             # At the same noise level, the transition copies the current token.
@@ -142,7 +143,7 @@ class AncestralUniform:
         # log(rho + c) - log(c) = log((rho + c) / c)
         #                       = log(1 + rho / c)
         #                       = softplus(log(rho) - log(c))
-        log_c = (log_resample - log_vsz)
+        log_c = log_resample - log_vsz
         log_keep_bias = softplus(log_copy - log_c)
         return scores.scatter_add_(
             -1,

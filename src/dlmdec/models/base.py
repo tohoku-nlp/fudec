@@ -69,11 +69,11 @@ class Model[State: ModelState](metaclass=abc.ABCMeta):
     def forward(
         self, tokens: Tensor, span: slice, state: State
     ) -> tuple[Tensor, State]:
-        """Computes logits for a response span.
+        """Computes logits for an output span.
 
         Args:
-            tokens (Tensor): Response canvas token IDs with shape `(bsz, seq_len)`.
-            span (slice): Contiguous span indexed from the start of the response.
+            tokens (Tensor): Output canvas token IDs with shape `(bsz, seq_len)`.
+            span (slice): Contiguous span indexed from the start of the output canvas.
             state (State): Current model runtime state.
 
         Returns:
@@ -96,10 +96,10 @@ class Model[State: ModelState](metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     def commit(self, tokens: Tensor, state: State) -> State:
-        """Commits completed response tokens.
+        """Commits completed output tokens.
 
         Args:
-            tokens (Tensor): Newly completed response token IDs with shape
+            tokens (Tensor): Newly completed output token IDs with shape
                 `(bsz, blk_len)`.
             state (State): Model runtime state.
 
