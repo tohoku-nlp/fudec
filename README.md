@@ -93,6 +93,7 @@ print(tokenizer.decode(outputs[0].tolist(), skip_special_tokens=True))
 #### Noise schedule
 
 - `Linear`: Increases the clean-token mixture weight linearly from zero to one.
+- `Cosine` ([Nichol and Dhariwal, 2021](https://proceedings.mlr.press/v139/nichol21a.html)): Increases the clean-token mixture weight along a cosine curve.
 
 #### Reverse kernel
 
