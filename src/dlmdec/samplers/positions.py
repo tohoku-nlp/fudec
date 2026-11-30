@@ -149,6 +149,61 @@ class ConfidenceProb(PositionSampler):
 
 
 @dataclass
+class EntropyBound(PositionSampler):
+    """Selects positions with the lowest entropy under a shared bound.
+
+    Selects the largest group whose total entropy minus its highest
+    entropy is at most `entropy_bound`.
+
+    Attributes:
+        entropy_bound (float): Entropy bound per sequence.
+    """
+
+    entropy_bound: float
+
+    @override
+    def sample(
+        self,
+        state: DenoiseState,
+        logits: Tensor,
+        sampled_tokens: Tensor,
+        step: Step,
+        rngs: list[torch.Generator],
+    ) -> Tensor:
+        """Selects positions to update.
+
+        Args:
+            state (DenoiseState): Current denoising state.
+            logits (Tensor): Prediction logits with shape `(bsz, blk_len, vsz)`.
+            sampled_tokens (Tensor): Sampled token IDs with shape `(bsz, blk_len)`.
+            step (Step): Current denoising step.
+            rngs (list[torch.Generator]): Random number generators.
+
+        Returns:
+            Tensor: Boolean selection mask with shape `(bsz, blk_len)`.
+        """
+        lp = logits.log_softmax(dim=-1, dtype=torch.float32)
+        p = lp.exp()
+
+        # Clamp log probabilities so zero-probability terms contribute zero.
+        lp = lp.clamp_min(torch.finfo(torch.float32).min)
+        entropy = -(p * lp).sum(dim=-1)
+
+        sorted_entropy, indices = entropy.sort(dim=-1)
+        sorted_noise_mask = state.noise_mask.gather(-1, indices)
+        sorted_entropy = sorted_entropy.masked_fill(~sorted_noise_mask, 0.0)
+
+        # Subtract the largest entropy from each prefix sum.
+        cumulative_entropy = sorted_entropy.cumsum(dim=-1)
+        sorted_selected_mask = sorted_noise_mask & (
+            cumulative_entropy - sorted_entropy <= self.entropy_bound
+        )
+        return torch.empty_like(state.noise_mask).scatter_(
+            -1, indices, sorted_selected_mask
+        )
+
+
+@dataclass
 class Random(PositionSampler):
     """Selects positions uniformly at random.
 

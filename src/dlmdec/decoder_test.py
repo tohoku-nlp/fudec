@@ -4,8 +4,9 @@ from pytest_mock import MockerFixture
 from torch import Tensor
 from transformers import LogitsProcessorList
 
-from dlmdec.denoiser import Commit, CommitUnmasked, Denoiser, Resample
+from dlmdec.denoiser import Commit, CommitUnmasked, Denoiser, RenoiseUniform, Resample
 from dlmdec.models.base import Model
+from dlmdec.models.diffusion_gemma import DiffusionGemma
 from dlmdec.models.llada import Llada
 from dlmdec.models.sumi import Sumi, SumiState
 from dlmdec.rng import new_rng
@@ -13,12 +14,14 @@ from dlmdec.samplers.positions import (
     All,
     ConfidenceGainMax,
     ConfidenceProb,
+    EntropyBound,
     PositionSampler,
     Random,
 )
 from dlmdec.samplers.tokens import Argmax, Categorical, TokenSampler
 from dlmdec.samplers.topk import BalancedBlkLen, BalancedCeil, Fixed
 from dlmdec.state import DenoiseState, Step
+from dlmdec.stopping import And, MeanEntropy, Patience
 
 from .decoder import DecoderDlm
 
@@ -26,7 +29,9 @@ from .decoder import DecoderDlm
 class TestDecoderDlm:
     def test_decode_empty(self, mocker: MockerFixture) -> None:
         model = mocker.create_autospec(Model, instance=True)
-        decoder = DecoderDlm(Denoiser(Argmax(), All(), Resample()), 3, 2, None)
+        decoder = DecoderDlm(
+            Denoiser(Argmax(), All(), Resample()), 3, 2, None, stopping_criterion=None
+        )
 
         actual = decoder.decode([], model, [])
 
@@ -43,7 +48,9 @@ class TestDecoderDlm:
         denoiser = Denoiser(Argmax(), All(), Resample())
 
         with pytest.raises(ValueError):
-            DecoderDlm(denoiser, max_new_tokens, num_steps, blk_len)
+            DecoderDlm(
+                denoiser, max_new_tokens, num_steps, blk_len, stopping_criterion=None
+            )
 
     @pytest.fixture
     def batch_setup(
@@ -71,7 +78,7 @@ class TestDecoderDlm:
         positions = All()
         monkeypatch.setattr(positions, "sample", select_positions)
         denoiser = Denoiser(Argmax(), positions, Commit())
-        decoder = DecoderDlm(denoiser, 6, 4, 3)
+        decoder = DecoderDlm(denoiser, 6, 4, 3, stopping_criterion=None)
         processor = LogitsProcessorList([force_eos])
 
         return decoder, processor
@@ -99,7 +106,14 @@ class TestDecoderDlm:
         self, model_sumi: Sumi, blk_len: int | None, final_sampler: TokenSampler | None
     ) -> None:
         denoiser = Denoiser(Categorical(), All(), Resample())
-        decoder = DecoderDlm(denoiser, 5, 4, blk_len, final_sampler)
+        decoder = DecoderDlm(
+            denoiser,
+            5,
+            4,
+            blk_len,
+            stopping_criterion=None,
+            final_sampler=final_sampler,
+        )
         inputs = [torch.tensor([1, 3, 4]), torch.tensor([1, 5])]
         device = torch.device("cpu")
         rngs = [new_rng(i, device) for i in range(len(inputs))]
@@ -152,7 +166,11 @@ class TestDecoderDlm:
 
         denoiser = Denoiser(Argmax(), position_sampler, CommitUnmasked(mask_id))
         decoder = DecoderDlm(
-            denoiser, max_new_tokens=5, num_steps=num_steps, blk_len=None
+            denoiser,
+            max_new_tokens=5,
+            num_steps=num_steps,
+            blk_len=None,
+            stopping_criterion=None,
         )
         inputs = [torch.tensor([4, 5])]
         rngs = [new_rng(0, torch.device("cpu"))]
@@ -179,7 +197,13 @@ class TestDecoderDlm:
             ConfidenceProb(BalancedCeil()),
             CommitUnmasked(model_llada.mask_id),
         )
-        decoder = DecoderDlm(denoiser, max_new_tokens=3, num_steps=1, blk_len=None)
+        decoder = DecoderDlm(
+            denoiser,
+            max_new_tokens=3,
+            num_steps=1,
+            blk_len=None,
+            stopping_criterion=None,
+        )
         inputs = [torch.tensor([6, 7])]
         rngs = [new_rng(0, torch.device("cpu"))]
 
@@ -202,7 +226,13 @@ class TestDecoderDlm:
                 return logits
 
         denoiser = Denoiser(Argmax(), ConfidenceProb(Fixed(1)), CommitUnmasked(mask_id))
-        decoder = DecoderDlm(denoiser, max_new_tokens=2, num_steps=2, blk_len=None)
+        decoder = DecoderDlm(
+            denoiser,
+            max_new_tokens=2,
+            num_steps=2,
+            blk_len=None,
+            stopping_criterion=None,
+        )
         inputs = [torch.tensor([6, 7])]
         rngs = [new_rng(0, torch.device("cpu"))]
 
@@ -250,7 +280,9 @@ class TestDecoderDlm:
                 return logits
 
         denoiser = Denoiser(Argmax(), ConfidenceGainMax(Fixed(1)), Commit())
-        decoder = DecoderDlm(denoiser, 3, 2, None, Argmax())
+        decoder = DecoderDlm(
+            denoiser, 3, 2, None, stopping_criterion=None, final_sampler=Argmax()
+        )
         inputs = [torch.tensor([1, 4])]
         rngs = [new_rng(0, torch.device("cpu"))]
         processor = LogitsProcessorList([PreferTokens()])
@@ -281,7 +313,14 @@ class TestDecoderDlm:
 
         monkeypatch.setattr(model_sumi, "forward", count_forward)
         denoiser = Denoiser(Categorical(), All(), Resample())
-        decoder = DecoderDlm(denoiser, 3, num_steps, None, final_sampler)
+        decoder = DecoderDlm(
+            denoiser,
+            3,
+            num_steps,
+            None,
+            stopping_criterion=None,
+            final_sampler=final_sampler,
+        )
         inputs = [torch.tensor([1, 4])]
         rngs = [new_rng(0, torch.device("cpu"))]
 
@@ -309,13 +348,144 @@ class TestDecoderDlm:
 
         monkeypatch.setattr(model_sumi, "forward", count_forward)
         denoiser = Denoiser(Argmax(), All(), Commit())
-        decoder = DecoderDlm(denoiser, 3, 4, None, final_sampler)
+        decoder = DecoderDlm(
+            denoiser, 3, 4, None, stopping_criterion=None, final_sampler=final_sampler
+        )
         inputs = [torch.tensor([1, 4])]
         rngs = [new_rng(0, torch.device("cpu"))]
 
         decoder.decode(inputs, model_sumi, rngs)
 
         assert calls == 1
+
+    def test_decode_commit_first(self, model_sumi: Sumi, mocker: MockerFixture) -> None:
+        criterion = MeanEntropy(0.1)
+        check = mocker.spy(criterion, "check")
+        decoder = DecoderDlm(
+            Denoiser(Argmax(), All(), Commit()),
+            2,
+            3,
+            None,
+            stopping_criterion=criterion,
+            final_sampler=Argmax(),
+        )
+        rngs = [new_rng(0, torch.device("cpu"))]
+
+        decoder.decode([torch.tensor([1, 4])], model_sumi, rngs)
+
+        check.assert_not_called()
+
+    def test_decode_stop(self, model_sumi: Sumi, mocker: MockerFixture) -> None:
+        def force_logits(input_ids: Tensor, scores: Tensor) -> Tensor:
+            logits = torch.zeros_like(scores)
+            logits[:, 0, 3] = 10.0
+            logits[:, 1, 4] = 1.0
+            return logits
+
+        denoiser = Denoiser(Argmax(), ConfidenceProb(Fixed(1)), Commit())
+        final_sampler = Argmax()
+        mocker.patch.object(
+            final_sampler, "sample", return_value=torch.tensor([[5, 5]])
+        )
+        decoder = DecoderDlm(
+            denoiser,
+            2,
+            3,
+            None,
+            stopping_criterion=MeanEntropy(float("inf")),
+            final_sampler=final_sampler,
+        )
+        rngs = [new_rng(0, torch.device("cpu"))]
+        processor = LogitsProcessorList([force_logits])
+
+        actual = decoder.decode([torch.tensor([1, 4])], model_sumi, rngs, processor)
+
+        torch.testing.assert_close(actual[0], torch.tensor([3, 5]))
+
+    def test_decode_diffusion_gemma(
+        self, model_diffusion_gemma: DiffusionGemma
+    ) -> None:
+        class ForceLogits:
+            def __call__(
+                self, input_ids: Tensor, scores: Tensor, cur_step: int
+            ) -> Tensor:
+                logits = torch.full_like(scores, -torch.inf)
+                logits[..., 3 if cur_step > 1 else 4] = 0.0
+                return logits
+
+        decoder = DecoderDlm(
+            Denoiser(Categorical(), EntropyBound(0.1), RenoiseUniform()),
+            max_new_tokens=8,
+            num_steps=3,
+            blk_len=4,
+            stopping_criterion=And(Patience(1), MeanEntropy(0.005)),
+            final_sampler=Argmax(),
+        )
+        rngs = [new_rng(0, torch.device("cpu"))]
+
+        actual = decoder.decode(
+            [torch.tensor([1, 4])],
+            model_diffusion_gemma,
+            rngs,
+            LogitsProcessorList([ForceLogits()]),
+        )
+
+        torch.testing.assert_close(actual[0], torch.full((8,), 3))
+
+    def test_decode_continue(
+        self, model_sumi: Sumi, forward_calls: list[tuple[slice, list[int]]]
+    ) -> None:
+        decoder = DecoderDlm(
+            Denoiser(Argmax(), All(), Resample()),
+            2,
+            3,
+            None,
+            stopping_criterion=MeanEntropy(0.0),
+            final_sampler=Argmax(),
+        )
+        rngs = [new_rng(0, torch.device("cpu"))]
+
+        decoder.decode([torch.tensor([1, 4])], model_sumi, rngs)
+
+        assert len(forward_calls) == 3
+
+    def test_decode_mixed(
+        self,
+        model_sumi: Sumi,
+        forward_calls: list[tuple[slice, list[int]]],
+        mocker: MockerFixture,
+    ) -> None:
+        def force_logits(input_ids: Tensor, scores: Tensor) -> Tensor:
+            logits = torch.zeros_like(scores)
+            if scores.shape[0] == 3:
+                logits[0] = -torch.inf
+                logits[0, :, 3] = 0.0
+            return logits
+
+        positions = All()
+        mocker.patch.object(
+            positions,
+            "sample",
+            return_value=torch.tensor([[True, False], [False, False], [True, True]]),
+        )
+        decoder = DecoderDlm(
+            Denoiser(Argmax(), positions, Commit()),
+            2,
+            2,
+            None,
+            stopping_criterion=MeanEntropy(0.1),
+            final_sampler=Argmax(),
+        )
+        inputs = [
+            torch.tensor([1, 4]),
+            torch.tensor([1, 5, 6]),
+            torch.tensor([1, 7, 8, 9]),
+        ]
+        rngs = [new_rng(i, torch.device("cpu")) for i in range(len(inputs))]
+
+        decoder.decode(inputs, model_sumi, rngs, LogitsProcessorList([force_logits]))
+
+        assert [lengths for _, lengths in forward_calls] == [[2, 3, 4], [3]]
 
     @torch.inference_mode()
     def test_decode_batch_shrink(
@@ -366,7 +536,7 @@ class TestDecoderDlm:
             grad_modes.append(torch.is_grad_enabled())
 
         denoiser = Denoiser(Argmax(), All(), Resample())
-        decoder = DecoderDlm(denoiser, 3, 2, None)
+        decoder = DecoderDlm(denoiser, 3, 2, None, stopping_criterion=None)
         inputs = [torch.tensor([1, 4])]
         rngs = [new_rng(0, torch.device("cpu"))]
 

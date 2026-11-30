@@ -31,7 +31,12 @@ class CommitUnmasked:
     mask_id: int
 
 
-type UpdateStrategy = Resample | Commit | CommitUnmasked
+@dataclass(frozen=True)
+class RenoiseUniform:
+    """Replaces unselected noise positions with uniform noise."""
+
+
+type UpdateStrategy = Resample | Commit | CommitUnmasked | RenoiseUniform
 
 
 @dataclass
@@ -80,6 +85,8 @@ class Denoiser:
             state, proposal_logits, sampled_tokens, step, rngs
         )
 
+        tokens = torch.where(selected_mask, sampled_tokens, state.tokens)
+
         match self.update_strategy:
             case Resample():
                 noise_mask = state.noise_mask
@@ -88,9 +95,17 @@ class Denoiser:
             case CommitUnmasked(mask_id=mask_id):
                 commit_mask = selected_mask & (sampled_tokens != mask_id)
                 noise_mask = state.noise_mask & ~commit_mask
+            case RenoiseUniform():
+                noise_mask = state.noise_mask
+                renoise_mask = noise_mask & ~selected_mask
+
+                vsz = logits.shape[-1]
+                random_tokens = torch.empty_like(state.tokens)
+                for row, rng in zip(random_tokens, rngs, strict=True):
+                    row.random_(vsz, generator=rng)
+
+                tokens = torch.where(renoise_mask, random_tokens, tokens)
             case _ as unreachable:
                 assert_never(unreachable)
 
-        return DenoiseState(
-            torch.where(selected_mask, sampled_tokens, state.tokens), noise_mask
-        )
+        return DenoiseState(tokens, noise_mask)

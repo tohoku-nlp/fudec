@@ -95,12 +95,11 @@ class Model[State: ModelState](metaclass=abc.ABCMeta):
         """
 
     @abc.abstractmethod
-    def commit(self, tokens: Tensor, state: State) -> State:
+    def commit(self, blk_tokens: Tensor, state: State) -> State:
         """Commits completed output tokens.
 
         Args:
-            tokens (Tensor): Newly completed output token IDs with shape
-                `(bsz, blk_len)`.
+            blk_tokens (Tensor): Completed block token IDs with shape `(bsz, blk_len)`.
             state (State): Model runtime state.
 
         Returns:

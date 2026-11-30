@@ -159,12 +159,11 @@ class Llada(Model[LladaState]):
         return state
 
     @override
-    def commit(self, tokens: Tensor, state: LladaState) -> LladaState:
+    def commit(self, blk_tokens: Tensor, state: LladaState) -> LladaState:
         """Returns model runtime state for the next block.
 
         Args:
-            tokens (Tensor): Newly completed output token IDs with shape
-                `(bsz, blk_len)`.
+            blk_tokens (Tensor): Completed block token IDs with shape `(bsz, blk_len)`.
             state (LladaState): Model runtime state.
 
         Returns:

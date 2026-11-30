@@ -1,5 +1,9 @@
 import pytest
 import torch
+from transformers.models.diffusion_gemma.generation_diffusion_gemma import (
+    EntropyBoundSampler,
+    EntropyBoundSamplerConfig,
+)
 
 from dlmdec.rng import new_rng
 from dlmdec.samplers import topk
@@ -10,6 +14,7 @@ from .positions import (
     All,
     ConfidenceGainMax,
     ConfidenceProb,
+    EntropyBound,
     Random,
     ScheduledBernoulli,
 )
@@ -117,6 +122,42 @@ class TestConfidenceProb:
         )
 
         expected = torch.tensor([[False, True, True]])
+        torch.testing.assert_close(actual, expected)
+
+
+class TestEntropyBound:
+    def test_sample(self) -> None:
+        logits = torch.tensor([[[0.0, 0.0], [7.0, 0.0], [0.0, -torch.inf], [4.0, 0.0]]])
+        tokens = torch.zeros((1, 4), dtype=torch.long)
+        sampled_tokens = torch.ones_like(tokens)
+        state = DenoiseState(tokens, torch.ones_like(tokens, dtype=torch.bool))
+        entropy_bound = 0.04
+
+        official = EntropyBoundSampler(
+            EntropyBoundSamplerConfig(entropy_bound),
+            canvas_length=4,
+            vocab_size=2,
+            max_denoising_steps=1,
+        )
+        # Transformers uses dtype-specific tensor annotations for these inputs.
+        # pyrefly: ignore [bad-argument-type]
+        accepted = official.accept_canvas(tokens, sampled_tokens, logits, cur_step=1)
+        expected = accepted == sampled_tokens
+
+        actual = EntropyBound(entropy_bound).sample(
+            state, logits, sampled_tokens, Step(0, 1), []
+        )
+
+        torch.testing.assert_close(actual, expected)
+
+    def test_sample_noise_mask(self) -> None:
+        logits = torch.tensor([[[0.0, 0.0], [2.0, 0.0], [1.0, 0.0]]])
+        tokens = torch.zeros((1, 3), dtype=torch.long)
+        state = DenoiseState(tokens, torch.tensor([[True, False, True]]))
+
+        actual = EntropyBound(0.6).sample(state, logits, tokens, Step(0, 1), [])
+
+        expected = torch.tensor([[True, False, True]])
         torch.testing.assert_close(actual, expected)
 
 

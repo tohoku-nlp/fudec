@@ -11,6 +11,7 @@ from dlmdec.models.base import Model, ModelState
 from dlmdec.profiler import Profiler
 from dlmdec.samplers.tokens import TokenSampler
 from dlmdec.state import DenoiseState, Step
+from dlmdec.stopping import StoppingCriterion, StoppingHistory
 from dlmdec.types.check import check_positive
 
 
@@ -50,7 +51,7 @@ class Decoder(metaclass=abc.ABCMeta):
 
 
 @dataclass
-class DecoderDlm(Decoder):
+class DecoderDlm[H: StoppingHistory](Decoder):
     """Decodes token sequences.
 
     Attributes:
@@ -61,6 +62,8 @@ class DecoderDlm(Decoder):
             including the pass used for final sampling.
         blk_len (int | None): Fixed denoising block length. `None` uses
             `max_new_tokens`.
+        stopping_criterion (StoppingCriterion[H] | None): Criterion for early
+            stopping within a denoising block. Requires `final_sampler`.
         final_sampler (TokenSampler | None): Final token sampler. `None` uses
             normal denoising updates only.
     """
@@ -69,6 +72,7 @@ class DecoderDlm(Decoder):
     max_new_tokens: int
     num_steps: int
     blk_len: int | None
+    stopping_criterion: StoppingCriterion[H] | None
     final_sampler: TokenSampler | None = None
 
     def __post_init__(self) -> None:
@@ -81,6 +85,8 @@ class DecoderDlm(Decoder):
         check_positive(self.num_steps)
         if self.blk_len is not None:
             check_positive(self.blk_len)
+        if self.stopping_criterion is not None and self.final_sampler is None:
+            raise ValueError("Early stopping requires a final sampler.")
 
     @override
     @torch.no_grad()
@@ -197,6 +203,10 @@ class DecoderDlm(Decoder):
         rows = torch.arange(tokens.shape[0], device=tokens.device)
         canvas = tokens.clone()
 
+        criterion = self.stopping_criterion
+        final_sampler = self.final_sampler
+        history = criterion.new_history() if criterion is not None else None
+
         for step in Step.iter(self.num_steps):
             with (
                 Profiler.current().scope("model"),
@@ -213,11 +223,11 @@ class DecoderDlm(Decoder):
                 )
 
             if step.is_final():
-                if self.final_sampler is None:
+                if final_sampler is None:
                     state = self.denoiser.denoise(state, logits, step, rngs)
                     blk_tokens = state.tokens
                 else:
-                    sampled_tokens = self.final_sampler.sample(logits, rngs)
+                    sampled_tokens = final_sampler.sample(logits, rngs)
                     blk_tokens = torch.where(
                         state.noise_mask, sampled_tokens, state.tokens
                     )
@@ -227,19 +237,46 @@ class DecoderDlm(Decoder):
 
             state = self.denoiser.denoise(state, logits, step, rngs)
 
-            finished = ~state.noise_mask.any(dim=-1)
-            if finished.any():
-                output[rows[finished]] = state.tokens[finished]
-                if finished.all():
-                    break
+            commit_mask = ~state.noise_mask.any(dim=-1)
+            if commit_mask.any():
+                output[rows[commit_mask]] = state.tokens[commit_mask]
+
+            if commit_mask.all():
+                break
+
+            finished_mask = commit_mask
+            if (
+                criterion is not None
+                and history is not None
+                and final_sampler is not None
+            ):
+                stop_mask, history = criterion.check(logits, history)
+                early_stop_mask = stop_mask & ~commit_mask
+                finished_mask = commit_mask | early_stop_mask
+
+                if early_stop_mask.any():
+                    stop_indices = early_stop_mask.nonzero(as_tuple=True)[0]
+                    stopped = state.select(stop_indices)
+                    stop_rngs = [rngs[i] for i in stop_indices.tolist()]
+                    sampled_tokens = final_sampler.sample(
+                        logits.index_select(0, stop_indices), stop_rngs
+                    )
+                    output[rows[stop_indices]] = torch.where(
+                        stopped.noise_mask, sampled_tokens, stopped.tokens
+                    )
+
+            if finished_mask.all():
+                break
 
             model_state = model.condition(logits, model_state)
             canvas[:, span] = state.tokens
 
-            if finished.any():
-                indices = (~finished).nonzero(as_tuple=True)[0]
+            if finished_mask.any():
+                indices = (~finished_mask).nonzero(as_tuple=True)[0]
                 state = state.select(indices)
                 model_state = model_state.select(indices)
+                if history is not None:
+                    history = history.select(indices)
                 canvas = canvas.index_select(0, indices)
                 rows = rows.index_select(0, indices)
                 rngs = [rngs[i] for i in indices.tolist()]

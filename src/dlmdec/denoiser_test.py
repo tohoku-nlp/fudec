@@ -9,7 +9,14 @@ from dlmdec.samplers.schedules import Linear
 from dlmdec.samplers.tokens import Argmax, Categorical
 from dlmdec.state import DenoiseState, Step
 
-from .denoiser import Commit, CommitUnmasked, Denoiser, Resample, UpdateStrategy
+from .denoiser import (
+    Commit,
+    CommitUnmasked,
+    Denoiser,
+    RenoiseUniform,
+    Resample,
+    UpdateStrategy,
+)
 
 
 class TestDenoiser:
@@ -63,6 +70,35 @@ class TestDenoiser:
         actual = denoiser.denoise(state, logits, Step(0, 2), [])
 
         torch.testing.assert_close(actual.noise_mask, torch.tensor([[True, False]]))
+
+    def test_denoise_renoise_uniform(self, mocker: MockerFixture) -> None:
+        state = DenoiseState(
+            torch.tensor([[1, 2, 3]]),
+            torch.tensor([[True, True, False]]),
+        )
+        logits = torch.zeros((1, 3, 8))
+        logits[..., 6] = 1.0
+
+        position_sampler = All()
+        mocker.patch.object(
+            position_sampler,
+            "sample",
+            return_value=torch.tensor([[True, False, False]]),
+        )
+
+        def draw_noise(
+            row: torch.Tensor, vsz: int, *, generator: torch.Generator
+        ) -> torch.Tensor:
+            return row.fill_(7)
+
+        mocker.patch.object(torch.Tensor, "random_", draw_noise)
+        denoiser = Denoiser(Argmax(), position_sampler, RenoiseUniform())
+
+        actual = denoiser.denoise(
+            state, logits, Step(0, 2), [new_rng(0, logits.device)]
+        )
+
+        torch.testing.assert_close(actual.tokens, torch.tensor([[6, 7, 3]]))
 
     def test_denoise_masked_ancestral(self) -> None:
         num_steps = 4

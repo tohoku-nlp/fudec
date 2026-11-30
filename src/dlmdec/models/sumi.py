@@ -176,28 +176,28 @@ class Sumi(Model[SumiState]):
         return state
 
     @override
-    def commit(self, tokens: Tensor, state: SumiState) -> SumiState:
+    def commit(self, blk_tokens: Tensor, state: SumiState) -> SumiState:
         """Commits completed output tokens.
 
         Args:
-            tokens (Tensor): Newly completed output token IDs with shape
-                `(bsz, blk_len)`.
+            blk_tokens (Tensor): Completed block token IDs with shape `(bsz, blk_len)`.
             state (SumiState): Model runtime state.
 
         Returns:
             SumiState: Model runtime state for the next block.
         """
-        blk_len = tokens.shape[1]
+        blk_len = blk_tokens.shape[1]
         attention_mask = torch.cat(
-            [state.attention_mask, torch.ones_like(tokens, dtype=torch.bool)], dim=-1
+            [state.attention_mask, torch.ones_like(blk_tokens, dtype=torch.bool)],
+            dim=-1,
         )
         position_ids = state.attention_mask.sum(-1, keepdim=True) + torch.arange(
-            blk_len, device=tokens.device
+            blk_len, device=blk_tokens.device
         )
 
         # Context encoding only needs the backbone, so skip the LM head.
         self.model.base_model(
-            input_ids=tokens,
+            input_ids=blk_tokens,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_values=state.cache,
