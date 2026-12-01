@@ -4,13 +4,9 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
+from dlmdec import ops
 from dlmdec.samplers.schedules import Schedule
 from dlmdec.state import DenoiseState, Step
-
-
-def softplus(x: float) -> float:
-    """Computes `log(1 + exp(x))` without overflow."""
-    return max(x, 0.0) + math.log1p(math.exp(-abs(x)))
 
 
 @dataclass
@@ -97,10 +93,10 @@ class AncestralUniform:
             )
 
         log_vsz = math.log(logits.shape[-1])
-        log_alpha_s = -softplus(-log_snr_s)
-        log_alpha_t = -softplus(-log_snr_t)
-        log_beta_s = -softplus(log_snr_s)
-        log_beta_t = -softplus(log_snr_t)
+        log_alpha_s = -ops.softplus(-log_snr_s)
+        log_alpha_t = -ops.softplus(-log_snr_t)
+        log_beta_s = -ops.softplus(log_snr_s)
+        log_beta_t = -ops.softplus(log_snr_t)
 
         # At level s, mix the clean prediction with uniform noise:
         #
@@ -144,7 +140,7 @@ class AncestralUniform:
         #                       = log(1 + rho / c)
         #                       = softplus(log(rho) - log(c))
         log_c = log_resample - log_vsz
-        log_keep_bias = softplus(log_copy - log_c)
+        log_keep_bias = ops.softplus(log_copy - log_c)
         return scores.scatter_add_(
             -1,
             state.tokens[..., None],
