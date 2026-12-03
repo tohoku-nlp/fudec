@@ -402,6 +402,38 @@ class TestDecoderDlm:
 
         torch.testing.assert_close(actual[0], torch.tensor([3, 5]))
 
+    def test_decode_logits_processor_input_ids(self, model_llada: Llada) -> None:
+        seen_ids: list[list[int]] = []
+        mask_id = model_llada.mask_id
+
+        def record_ids(input_ids: Tensor, scores: Tensor) -> Tensor:
+            seen_ids.append(input_ids[0].tolist())
+            logits = torch.zeros_like(scores)
+            logits[..., 4] = 1
+            logits[:, 0, 4] = 10
+            return logits
+
+        decoder = DecoderDlm(
+            Denoiser(Argmax(), ConfidenceProb(Fixed(1)), Commit()),
+            max_new_tokens=4,
+            num_steps=2,
+            blk_len=2,
+            stopping_criterion=None,
+        )
+        decoder.decode(
+            [torch.tensor([5, 6])],
+            model_llada,
+            [new_rng(0, torch.device("cpu"))],
+            LogitsProcessorList([record_ids]),
+        )
+
+        assert seen_ids == [
+            [mask_id, mask_id],
+            [4, mask_id],
+            [4, 4, mask_id, mask_id],
+            [4, 4, 4, mask_id],
+        ]
+
     def test_decode_diffusion_gemma(
         self, model_diffusion_gemma: DiffusionGemma
     ) -> None:

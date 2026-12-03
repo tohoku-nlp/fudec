@@ -152,6 +152,33 @@ class BalancedCeilThreshold(KPolicy):
         return torch.maximum(balanced_ks, threshold_ks)
 
 
+@dataclass
+class Threshold(KPolicy):
+    """Requests all noisy positions above a threshold, with a minimum of one.
+
+    Attributes:
+        threshold (float): Exclusive score threshold.
+    """
+
+    threshold: float
+
+    @override
+    def decide(self, scores: Tensor, noise_mask: Tensor, step: Step) -> Tensor:
+        """Decides the number of positions to update.
+
+        Args:
+            scores (Tensor): Position scores with shape `(bsz, blk_len)`.
+            noise_mask (Tensor): Boolean mask of positions that can be updated
+                with shape `(bsz, blk_len)`.
+            step (Step): Current denoising step.
+
+        Returns:
+            Tensor: Integer selection counts per sequence with shape `(bsz,)`.
+        """
+        above_mask = (scores > self.threshold) & noise_mask
+        return above_mask.sum(dim=-1).clamp_min(1)
+
+
 def topk_mask(scores: Tensor, noise_mask: Tensor, ks: Tensor) -> Tensor:
     """Selects the highest-scoring positions marked as noise.
 

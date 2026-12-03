@@ -2,7 +2,14 @@ import torch
 
 from dlmdec.state import Step
 
-from .topk import BalancedBlkLen, BalancedCeil, BalancedCeilThreshold, Fixed, topk_mask
+from .topk import (
+    BalancedBlkLen,
+    BalancedCeil,
+    BalancedCeilThreshold,
+    Fixed,
+    Threshold,
+    topk_mask,
+)
 
 
 class TestFixed:
@@ -58,6 +65,24 @@ class TestBalancedCeilThreshold:
         actual = BalancedCeilThreshold(0.75).decide(scores, noise_mask, Step(0, 3))
 
         torch.testing.assert_close(actual, torch.tensor([3, 2]))
+
+
+class TestThreshold:
+    def test_decide(self) -> None:
+        scores = torch.tensor([[0.9, 0.8, 0.75, 0.99, 0.2]])
+        noise_mask = torch.tensor([[True, True, True, False, True]])
+
+        actual = Threshold(0.75).decide(scores, noise_mask, Step(2, 3))
+
+        torch.testing.assert_close(actual, torch.tensor([2]))
+
+    def test_decide_without_scores_above_threshold(self) -> None:
+        scores = torch.tensor([[0.3, 0.5, 0.75, 0.99]])
+        noise_mask = torch.tensor([[True, True, True, False]])
+
+        actual = Threshold(0.75).decide(scores, noise_mask, Step(0, 4))
+
+        torch.testing.assert_close(actual, torch.tensor([1]))
 
 
 def test_topk_mask() -> None:

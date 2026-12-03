@@ -42,7 +42,9 @@ class Decoder(metaclass=abc.ABCMeta):
                 same order as `inputs`, each with shape `(gen_len,)`.
 
         Note:
-            Processors must support logits with shape `(bsz, blk_len, vsz)`.
+            Processors receive committed output tokens followed by the current
+            block as `input_ids`, and block logits with shape `(bsz, blk_len, vsz)`
+            as `scores`. The last `blk_len` input IDs align with the logits.
             They affect token sampling, position scores, stopping, and
             self-conditioning. `Categorical.temperature` applies an additional
             sampling temperature. To adjust only sampling temperature, use
@@ -113,7 +115,9 @@ class DecoderDlm[H: StoppingHistory](Decoder):
                 same order as `inputs`, each with shape `(gen_len,)`.
 
         Note:
-            Processors must support logits with shape `(bsz, blk_len, vsz)`.
+            Processors receive committed output tokens followed by the current
+            block as `input_ids`, and block logits with shape `(bsz, blk_len, vsz)`
+            as `scores`. The last `blk_len` input IDs align with the logits.
             They affect token sampling, position scores, stopping, and
             self-conditioning. `Categorical.temperature` applies an additional
             sampling temperature. To adjust only sampling temperature, use
@@ -216,7 +220,7 @@ class DecoderDlm[H: StoppingHistory](Decoder):
             if logits_processor is not None:
                 logits = logits_processor(
                     # pyrefly: ignore [bad-argument-type]
-                    state.tokens,
+                    canvas[:, : span.stop],
                     # pyrefly: ignore [bad-argument-type]
                     logits,
                     cur_step=step.remaining_steps(),

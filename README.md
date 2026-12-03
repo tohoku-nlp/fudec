@@ -59,6 +59,7 @@ print(tokenizer.decode(outputs[0].tolist(), skip_special_tokens=True))
 - `Llada` ([Nie et al., 2025](https://proceedings.neurips.cc/paper_files/paper/2025/hash/48b383b24230e0e6e649d9c98dae4d8c-Abstract-Conference.html))
 - `DiffusionGemma` ([DiffusionGemma Team, 2026](https://arxiv.org/abs/2608.00146))
 - `Sumi` ([Ye et al., 2026](https://arxiv.org/abs/2606.19005))
+- `Clover` ([DiffuSpace Technical Team, 2026](https://arxiv.org/abs/2611.24636))
 
 ### Decoding methods
 
@@ -82,6 +83,7 @@ print(tokenizer.decode(outputs[0].tolist(), skip_special_tokens=True))
 - `BalancedBlkLen`: Divides the block length across steps, assigning any remainder to the earliest steps.
 - `BalancedCeil`: Divides the remaining positions by the remaining steps and rounds up.
 - `BalancedCeilThreshold`: Uses the same rounded-up share and includes positions whose scores equal or exceed the threshold.
+- `Threshold`: Requests all updatable positions whose scores strictly exceed the threshold, with a fallback to the highest-scoring updatable position.
 
 #### Update strategy
 
@@ -99,6 +101,14 @@ print(tokenizer.decode(outputs[0].tolist(), skip_special_tokens=True))
 
 - `AncestralUniform` ([Hoogeboom et al., 2021](https://proceedings.neurips.cc/paper_files/paper/2021/hash/67d96d458abdef21792e6d8e590244e7-Abstract.html)): Computes reverse transition logits for uniform diffusion.
 
+#### Logits processor
+
+- `PenaltyFrequency`: Subtracts a penalty for each occurrence of a token in the committed output.
+- `PenaltyPresence`: Subtracts a penalty from tokens seen in the committed output.
+- `PenaltyRepetition`: Applies sign-dependent scaling to logits of tokens seen in the committed output.
+- `PenaltyLength`: Increases designated stop-token logits as the output grows.
+- `BiasThinkEnd`: Increases the end-of-thinking token's logit until that token appears in the committed output or the current block.
+
 #### Stopping criterion
 
 - `Patience` ([DiffusionGemma Team, 2026](https://arxiv.org/abs/2608.00146)): Stops after the argmax predictions match for the required number of consecutive steps.
@@ -112,16 +122,18 @@ Each row shows how to configure a decoder.
 ### Masked diffusion
 
 - Confidence top-k ([Chang et al., 2022](https://openaccess.thecvf.com/content/CVPR2022/papers/Chang_MaskGIT_Masked_Generative_Image_Transformer_CVPR_2022_paper.pdf))
+- Confidence threshold ([Clover LowConfidence](https://huggingface.co/Diffuspace/Clover-35B-A3B-Preview/blob/d7fc9c15baa685238a559e8823621abd609c2593/modeling_clover_moe.py#L914-L935))
 - Random-order ([Hoogeboom et al., 2022](https://openreview.net/pdf?id=Lm8T39vLDTE))
 - Masked ancestral w/linear schedule ([Austin et al., 2021](https://proceedings.neurips.cc/paper_files/paper/2021/hash/958c530554f78bcd8e97125b70e6973d-Abstract.html), [Sahoo et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/eb0b13cc515724ab8015bc978fdde0ad-Abstract-Conference.html))
 - Entropy-bounded unmasking (EB-Sampler) ([Ben-Hamu et al., 2025](https://proceedings.neurips.cc/paper_files/paper/2025/hash/510e22f4a2da5212a64f1591736e2eaf-Abstract-Conference.html))
 
-| Method                                 | Compatible with                        | Token sampler   | Position sampler               | K policy           | Update strategy           |
-|----------------------------------------|----------------------------------------|-----------------|--------------------------------|--------------------|---------------------------|
-| Confidence top-k                       | LLaDA `low_confidence` (temperature=0) | `Argmax()`      | `ConfidenceProb(k_policy)`     | `BalancedBlkLen()` | `CommitUnmasked(mask_id)` |
-| Random-order                           | LLaDA `random` (temperature=0)         | `Argmax()`      | `Random(k_policy)`             | `BalancedBlkLen()` | `CommitUnmasked(mask_id)` |
-| Masked ancestral w/linear schedule     | —                                      | `Categorical()` | `ScheduledBernoulli(Linear())` | —                  | `Commit()`                |
-| Entropy-bounded unmasking (EB-Sampler) | —                                      | `Categorical()` | `EntropyBound(entropy_bound)`  | —                  | `Commit()`                |
+| Method                                 | Compatible with                                                                                 | Token sampler   | Position sampler               | K policy           | Update strategy           | Logits processor                                                                                                                                                                                                            |
+|----------------------------------------|-------------------------------------------------------------------------------------------------|-----------------|--------------------------------|--------------------|---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Confidence top-k                       | LLaDA `low_confidence` (temperature=0)                                                          | `Argmax()`      | `ConfidenceProb(k_policy)`     | `BalancedBlkLen()` | `CommitUnmasked(mask_id)` | —                                                                                                                                                                                                                           |
+| Confidence threshold                   | Clover `low_confidence` (`do_sample=False`)<br>`blk_len=num_steps=32`<br>`max_new_tokens=24576` | `Argmax()`      | `ConfidenceProb(k_policy)`     | `Threshold(0.95)`  | `Commit()`                | `SuppressTokensLogitsProcessor([mask_id])`<br>`PenaltyPresence(0.9)`<br>`PenaltyRepetition(1.05)`<br>`PenaltyLength(list({*eos_ids, pad_id}), 10.0, 8192, 8192)`<br>`BiasThinkEnd(think_end_id, mask_id, 10.0, 4096, 4096)` |
+| Random-order                           | LLaDA `random` (temperature=0)                                                                  | `Argmax()`      | `Random(k_policy)`             | `BalancedBlkLen()` | `CommitUnmasked(mask_id)` | —                                                                                                                                                                                                                           |
+| Masked ancestral w/linear schedule     | —                                                                                               | `Categorical()` | `ScheduledBernoulli(Linear())` | —                  | `Commit()`                | —                                                                                                                                                                                                                           |
+| Entropy-bounded unmasking (EB-Sampler) | —                                                                                               | `Categorical()` | `EntropyBound(entropy_bound)`  | —                  | `Commit()`                | —                                                                                                                                                                                                                           |
 
 
 ### Uniform diffusion
@@ -132,14 +144,14 @@ Each row shows how to configure a decoder.
 - Uniform ancestral ([Hoogeboom et al., 2021](https://proceedings.neurips.cc/paper_files/paper/2021/hash/67d96d458abdef21792e6d8e590244e7-Abstract.html))
 - Entropy-bounded denoising ([Ben-Hamu et al., 2025](https://proceedings.neurips.cc/paper_files/paper/2025/hash/510e22f4a2da5212a64f1591736e2eaf-Abstract-Conference.html), [DiffusionGemma Team, 2026](https://arxiv.org/abs/2608.00146))
 
-| Method                              | Compatible with   | Token sampler                    | Position sampler              | K policy                           | Update strategy    | Reverse kernel                     | Logits processor                                                      | Final sampler | Stopping criterion                     |
-|-------------------------------------|-------------------|----------------------------------|-------------------------------|------------------------------------|--------------------|------------------------------------|-----------------------------------------------------------------------|---------------|----------------------------------------|
-| Greedy                              | Sumi `greedy`     | `Argmax()`                       | `All()`                       | —                                  | `Resample()`       | —                                  | —                                                                     | —             | —                                      |
-| Adaptive                            | Sumi `adaptive`   | `Argmax()`                       | `ConfidenceGainMax(k_policy)` | `Fixed(ceil(blk_len / num_steps))` | `Resample()`       | —                                  | —                                                                     | `Argmax()`    | —                                      |
-| Adaptive                            | Sumi `adaptive`   | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `Fixed(ceil(blk_len / num_steps))` | `Resample()`       | —                                  | —                                                                     | `Argmax()`    | —                                      |
-| Confidence                          | Sumi `confidence` | `Argmax()`                       | `ConfidenceGainMax(k_policy)` | `BalancedCeilThreshold(threshold)` | `Commit()`         | —                                  | —                                                                     | —             | —                                      |
-| Confidence                          | Sumi `confidence` | `Argmax()`                       | `ConfidenceGainMax(k_policy)` | `BalancedCeil()`                   | `Commit()`         | —                                  | —                                                                     | —             | —                                      |
-| Confidence                          | Sumi `confidence` | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `BalancedCeilThreshold(threshold)` | `Commit()`         | —                                  | —                                                                     | —             | —                                      |
-| Confidence                          | Sumi `confidence` | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `BalancedCeil()`                   | `Commit()`         | —                                  | —                                                                     | —             | —                                      |
-| Uniform ancestral w/linear schedule | Sumi `ancestral`  | `Categorical()`                  | `All()`                       | —                                  | `Resample()`       | `AncestralUniform(`<br>`Linear())` | —                                                                     | —             | —                                      |
+| Method                              | Compatible with   | Token sampler                    | Position sampler              | K policy                           | Update strategy    | Reverse kernel                     | Logits processor                                                            | Final sampler | Stopping criterion                     |
+|-------------------------------------|-------------------|----------------------------------|-------------------------------|------------------------------------|--------------------|------------------------------------|-----------------------------------------------------------------------------|---------------|----------------------------------------|
+| Greedy                              | Sumi `greedy`     | `Argmax()`                       | `All()`                       | —                                  | `Resample()`       | —                                  | —                                                                           | —             | —                                      |
+| Adaptive                            | Sumi `adaptive`   | `Argmax()`                       | `ConfidenceGainMax(k_policy)` | `Fixed(ceil(blk_len / num_steps))` | `Resample()`       | —                                  | —                                                                           | `Argmax()`    | —                                      |
+| Adaptive                            | Sumi `adaptive`   | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `Fixed(ceil(blk_len / num_steps))` | `Resample()`       | —                                  | —                                                                           | `Argmax()`    | —                                      |
+| Confidence                          | Sumi `confidence` | `Argmax()`                       | `ConfidenceGainMax(k_policy)` | `BalancedCeilThreshold(threshold)` | `Commit()`         | —                                  | —                                                                           | —             | —                                      |
+| Confidence                          | Sumi `confidence` | `Argmax()`                       | `ConfidenceGainMax(k_policy)` | `BalancedCeil()`                   | `Commit()`         | —                                  | —                                                                           | —             | —                                      |
+| Confidence                          | Sumi `confidence` | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `BalancedCeilThreshold(threshold)` | `Commit()`         | —                                  | —                                                                           | —             | —                                      |
+| Confidence                          | Sumi `confidence` | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `BalancedCeil()`                   | `Commit()`         | —                                  | —                                                                           | —             | —                                      |
+| Uniform ancestral w/linear schedule | Sumi `ancestral`  | `Categorical()`                  | `All()`                       | —                                  | `Resample()`       | `AncestralUniform(`<br>`Linear())` | —                                                                           | —             | —                                      |
 | Entropy-bounded denoising           | DiffusionGemma    | `Categorical()`                  | `EntropyBound(0.1)`           | —                                  | `RenoiseUniform()` | —                                  | `LinearTemperature`<br>`ScheduleLogitsProcessor(`<br>`0.4, 0.8, num_steps)` | `Argmax()`    | `And(Patience(1), MeanEntropy(0.005))` |
