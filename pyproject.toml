@@ -24,6 +24,11 @@ build-backend = "uv_build"
 dev = [
     "ptpython>=3.0.32",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
     "ruff>=0.17.4",
 ]
+
+[tool.coverage.run]
+source = ["src/dlmdec"]
+omit = ["**/*_test.py", "**/conftest.py"]
