@@ -126,9 +126,9 @@ class TestDiffusionGemma:
             state.attention_mask, (0, 4), value=True
         )
         mask_mapping = hf_model.model.decoder.create_diffusion_decoder_attention_mask(
-            config=hf_model.config,
-            inputs_embeds=blk_tokens.unsqueeze(-1),
-            past_key_values=state.cache,
+            hf_model.config,
+            blk_tokens.unsqueeze(-1),
+            state.cache,
             decoder_attention_mask=attention_mask,
         )
         expected = hf_model(

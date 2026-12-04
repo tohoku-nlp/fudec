@@ -11,7 +11,11 @@ Run `uv sync` (Python 3.14 or later).
 Entropy-bounded decoding with [DiffusionGemma-26B-A4B-it](https://huggingface.co/google/diffusiongemma-26B-A4B-it):
 
 ```python
-from transformers import AutoTokenizer, DiffusionGemmaForBlockDiffusion, LogitsProcessorList
+from transformers import (
+    AutoTokenizer,
+    DiffusionGemmaForBlockDiffusion,
+    LogitsProcessorList,
+)
 from transformers.models.diffusion_gemma.generation_diffusion_gemma import (
     LinearTemperatureScheduleLogitsProcessor,
 )

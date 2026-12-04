@@ -4,7 +4,7 @@ An example of [DiffusionGemma-26B-A4B-it](https://huggingface.co/google/diffusio
 
 ```{literalinclude} ../README.md
 :language: python
-:start-at: from transformers import AutoTokenizer
+:start-at: from transformers import (
 :end-at: print(tokenizer.decode
 ```
 
