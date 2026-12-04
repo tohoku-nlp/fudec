@@ -1,6 +1,14 @@
-# dlmdec
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg">
+    <img src="docs/banner-light.svg" alt="dlmdec" width="70%">
+  </picture>
+</p>
 
+<p align="center">
 A decoding library for discrete diffusion language models.
+</p>
 
 ## Installation
 
