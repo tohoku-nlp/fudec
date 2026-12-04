@@ -123,59 +123,75 @@ class DecoderDlm[H: StoppingHistory](Decoder):
             sampling temperature. To adjust only sampling temperature, use
             `Categorical.temperature` without a temperature processor.
         """
-        if len(inputs) == 0 and len(rngs) == 0:
-            return []
+        profiler = Profiler.current()
+        with profiler.scope("decode"), profiler.measure("total", nitems=len(inputs)):
+            if len(inputs) == 0 and len(rngs) == 0:
+                return []
 
-        blk_len = self.max_new_tokens if self.blk_len is None else self.blk_len
-        num_blks = (self.max_new_tokens + blk_len - 1) // blk_len
-        seq_len = num_blks * blk_len
+            blk_len = self.max_new_tokens if self.blk_len is None else self.blk_len
+            num_blks = (self.max_new_tokens + blk_len - 1) // blk_len
+            seq_len = num_blks * blk_len
 
-        canvas = torch.stack([model.sample_noise(seq_len, rng) for rng in rngs])
-        output = torch.empty_like(canvas)
-        rows = torch.arange(len(inputs), device=canvas.device)
-        lengths = torch.full(
-            (len(inputs),), self.max_new_tokens, dtype=torch.long, device=canvas.device
-        )
-        eos_ids = torch.tensor(model.eos_ids, dtype=canvas.dtype, device=canvas.device)
-        with (
-            Profiler.current().scope("model"),
-            Profiler.current().measure("new_state", nitems=len(inputs)),
-        ):
-            model_state = model.new_state(inputs)
-
-        for start in range(0, seq_len, blk_len):
-            span = slice(start, start + blk_len)
-            indices = torch.arange(canvas.shape[0], device=canvas.device)
-            blk_tokens = self._denoise(
-                canvas, span, model, model_state.select(indices), rngs, logits_processor
+            canvas = torch.stack([model.sample_noise(seq_len, rng) for rng in rngs])
+            output = torch.empty_like(canvas)
+            rows = torch.arange(len(inputs), device=canvas.device)
+            lengths = torch.full(
+                (len(inputs),),
+                self.max_new_tokens,
+                dtype=torch.long,
+                device=canvas.device,
             )
-
-            canvas[:, span] = blk_tokens
-            output[rows, span] = blk_tokens
+            eos_ids = torch.tensor(
+                model.eos_ids, dtype=canvas.dtype, device=canvas.device
+            )
             with (
-                Profiler.current().scope("model"),
-                Profiler.current().measure("commit", nitems=blk_tokens.shape[0]),
+                profiler.scope("model"),
+                profiler.measure("new_state", nitems=len(inputs)),
             ):
-                model_state = model.commit(blk_tokens, model_state)
+                model_state = model.new_state(inputs)
 
-            end = min(start + blk_len, self.max_new_tokens)
-            eos_mask = torch.isin(blk_tokens[:, : end - start], eos_ids)
-            finished = eos_mask.any(dim=-1)
+            for start in range(0, seq_len, blk_len):
+                with (
+                    profiler.scope("block"),
+                    profiler.measure("total", nitems=canvas.shape[0]),
+                ):
+                    span = slice(start, start + blk_len)
+                    indices = torch.arange(canvas.shape[0], device=canvas.device)
+                    blk_tokens = self._denoise(
+                        canvas,
+                        span,
+                        model,
+                        model_state.select(indices),
+                        rngs,
+                        logits_processor,
+                    )
 
-            if finished.any():
-                lengths[rows[finished]] = (
-                    start + eos_mask[finished].long().argmax(dim=-1) + 1
-                )
-                if finished.all():
-                    break
+                    canvas[:, span] = blk_tokens
+                    output[rows, span] = blk_tokens
+                    with (
+                        profiler.scope("model"),
+                        profiler.measure("commit", nitems=blk_tokens.shape[0]),
+                    ):
+                        model_state = model.commit(blk_tokens, model_state)
 
-                indices = (~finished).nonzero(as_tuple=True)[0]
-                canvas = canvas.index_select(0, indices)
-                model_state = model_state.select(indices)
-                rows = rows.index_select(0, indices)
-                rngs = [rngs[i] for i in indices.tolist()]
+                    end = min(start + blk_len, self.max_new_tokens)
+                    eos_mask = torch.isin(blk_tokens[:, : end - start], eos_ids)
+                    finished = eos_mask.any(dim=-1)
 
-        return [tokens[:length] for tokens, length in zip(output, lengths.tolist())]
+                    if finished.any():
+                        lengths[rows[finished]] = (
+                            start + eos_mask[finished].long().argmax(dim=-1) + 1
+                        )
+                        if finished.all():
+                            break
+
+                        indices = (~finished).nonzero(as_tuple=True)[0]
+                        canvas = canvas.index_select(0, indices)
+                        model_state = model_state.select(indices)
+                        rows = rows.index_select(0, indices)
+                        rngs = [rngs[i] for i in indices.tolist()]
+
+            return [tokens[:length] for tokens, length in zip(output, lengths.tolist())]
 
     def _denoise[S: ModelState](
         self,
@@ -211,10 +227,11 @@ class DecoderDlm[H: StoppingHistory](Decoder):
         final_sampler = self.final_sampler
         history = criterion.new_history() if criterion is not None else None
 
+        profiler = Profiler.current()
         for step in Step.iter(self.num_steps):
             with (
-                Profiler.current().scope("model"),
-                Profiler.current().measure("forward", nitems=canvas.shape[0]),
+                profiler.scope("model"),
+                profiler.measure("forward", nitems=canvas.shape[0]),
             ):
                 logits, model_state = model.forward(canvas, span, model_state)
             if logits_processor is not None:
@@ -226,9 +243,13 @@ class DecoderDlm[H: StoppingHistory](Decoder):
                     cur_step=step.remaining_steps(),
                 )
 
-            if step.is_final():
-                if final_sampler is None:
+            is_final = step.is_final()
+            if not is_final or final_sampler is None:
+                with profiler.measure("denoise_step", nitems=canvas.shape[0]):
                     state = self.denoiser.denoise(state, logits, step, rngs)
+
+            if is_final:
+                if final_sampler is None:
                     blk_tokens = state.tokens
                 else:
                     sampled_tokens = final_sampler.sample(logits, rngs)
@@ -238,8 +259,6 @@ class DecoderDlm[H: StoppingHistory](Decoder):
 
                 output[rows] = blk_tokens
                 break
-
-            state = self.denoiser.denoise(state, logits, step, rngs)
 
             commit_mask = ~state.noise_mask.any(dim=-1)
             if commit_mask.any():

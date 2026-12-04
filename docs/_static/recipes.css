@@ -1,0 +1,9 @@
+#decoding-recipes .pst-scrollable-table-container {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+}
+
+#decoding-recipes table code .pre {
+    white-space: nowrap;
+}

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 import torch
 from pytest_mock import MockerFixture
@@ -9,6 +11,7 @@ from dlmdec.models.base import Model
 from dlmdec.models.diffusion_gemma import DiffusionGemma
 from dlmdec.models.llada import Llada
 from dlmdec.models.sumi import Sumi, SumiState
+from dlmdec.profiler import Profiler
 from dlmdec.rng import new_rng
 from dlmdec.samplers.positions import (
     All,
@@ -264,6 +267,41 @@ class TestDecoderDlm:
         ]
         for tokens, expected_tokens in zip(actual, expected, strict=True):
             torch.testing.assert_close(tokens, expected_tokens)
+
+    @pytest.mark.parametrize(
+        ("final_sampler", "denoise_counts"),
+        [(None, (4, 7)), (Argmax(), (2, 5))],
+    )
+    def test_decode_profile(
+        self,
+        model_sumi: Sumi,
+        batch_setup: tuple[DecoderDlm, LogitsProcessorList],
+        final_sampler: TokenSampler | None,
+        denoise_counts: tuple[int, int],
+    ) -> None:
+        decoder, processor = batch_setup
+        decoder = replace(decoder, num_steps=2, final_sampler=final_sampler)
+        inputs = [
+            torch.tensor([1, 4]),
+            torch.tensor([1, 5, 6]),
+            torch.tensor([1, 7, 8, 9]),
+        ]
+        rngs = [new_rng(i, torch.device("cpu")) for i in range(len(inputs))]
+
+        with Profiler().profile() as profiler:
+            decoder.decode(inputs, model_sumi, rngs, processor)
+
+        assert {
+            name: (stats.ncalls, stats.nitems)
+            for name, stats in profiler.result().items()
+        } == {
+            "decode/total": (1, 3),
+            "decode/model/new_state": (1, 3),
+            "decode/block/total": (2, 5),
+            "decode/block/denoise_step": denoise_counts,
+            "decode/block/model/forward": (4, 7),
+            "decode/block/model/commit": (2, 5),
+        }
 
     @torch.inference_mode()
     def test_decode_commit(self, model_sumi: Sumi) -> None:

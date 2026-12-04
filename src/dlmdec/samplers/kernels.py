@@ -45,7 +45,7 @@ class AncestralUniform:
     At generation time, average the prior `q(x_s=v | x_0)` over the
     model's clean-token prediction `f` to obtain `a(v)`. The model's
     reverse transition probability is the normalized product of this
-    prior and the forward likelihood.
+    prior and the forward likelihood. ::
 
         f(v) := softmax(model_logits)[v]
         a(v) := alpha_s * f(v) + (1 - alpha_s) / V

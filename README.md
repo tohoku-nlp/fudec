@@ -155,3 +155,7 @@ Each row shows how to configure a decoder.
 | Confidence                          | Sumi `confidence` | `Categorical(`<br>`temperature)` | `ConfidenceGainMax(k_policy)` | `BalancedCeil()`                   | `Commit()`         | —                                  | —                                                                           | —             | —                                      |
 | Uniform ancestral w/linear schedule | Sumi `ancestral`  | `Categorical()`                  | `All()`                       | —                                  | `Resample()`       | `AncestralUniform(`<br>`Linear())` | —                                                                           | —             | —                                      |
 | Entropy-bounded denoising           | DiffusionGemma    | `Categorical()`                  | `EntropyBound(0.1)`           | —                                  | `RenoiseUniform()` | —                                  | `LinearTemperature`<br>`ScheduleLogitsProcessor(`<br>`0.4, 0.8, num_steps)` | `Argmax()`    | `And(Patience(1), MeanEntropy(0.005))` |
+
+## License
+
+This library is mainly developed by [Hiroyuki Deguchi](https://sites.google.com/view/hdeguchi) and licensed under the [MIT License](LICENSE).
