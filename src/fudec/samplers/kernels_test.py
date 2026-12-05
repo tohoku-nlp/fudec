@@ -2,8 +2,8 @@ import pytest
 import torch
 from torch import Tensor
 
-from dlmdec.samplers.schedules import Linear
-from dlmdec.state import DenoiseState, Step
+from fudec.samplers.schedules import Linear
+from fudec.state import DenoiseState, Step
 
 from .kernels import AncestralUniform
 

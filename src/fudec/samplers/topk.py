@@ -5,7 +5,7 @@ from typing import override
 import torch
 from torch import Tensor
 
-from dlmdec.state import Step
+from fudec.state import Step
 
 
 class KPolicy(metaclass=abc.ABCMeta):

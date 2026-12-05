@@ -2,12 +2,12 @@ import pytest
 import torch
 from pytest_mock import MockerFixture
 
-from dlmdec.rng import new_rng
-from dlmdec.samplers.kernels import AncestralUniform
-from dlmdec.samplers.positions import All, ScheduledBernoulli
-from dlmdec.samplers.schedules import Linear
-from dlmdec.samplers.tokens import Argmax, Categorical
-from dlmdec.state import DenoiseState, Step
+from fudec.rng import new_rng
+from fudec.samplers.kernels import AncestralUniform
+from fudec.samplers.positions import All, ScheduledBernoulli
+from fudec.samplers.schedules import Linear
+from fudec.samplers.tokens import Argmax, Categorical
+from fudec.state import DenoiseState, Step
 
 from .denoiser import (
     Commit,

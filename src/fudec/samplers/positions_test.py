@@ -5,10 +5,10 @@ from transformers.models.diffusion_gemma.generation_diffusion_gemma import (
     EntropyBoundSamplerConfig,
 )
 
-from dlmdec.rng import new_rng
-from dlmdec.samplers import topk
-from dlmdec.samplers.schedules import Linear
-from dlmdec.state import DenoiseState, Step
+from fudec.rng import new_rng
+from fudec.samplers import topk
+from fudec.samplers.schedules import Linear
+from fudec.state import DenoiseState, Step
 
 from .positions import (
     All,

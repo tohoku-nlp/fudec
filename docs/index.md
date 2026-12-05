@@ -1,4 +1,4 @@
-# dlmdec
+# fudec
 
 A library for decoding of discrete diffusion language models.
 

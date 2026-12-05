@@ -1,7 +1,7 @@
 import torch
 from transformers import DynamicCache
 
-from dlmdec.rng import new_rng
+from fudec.rng import new_rng
 
 from .sumi import Sumi, SumiState
 

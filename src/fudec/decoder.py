@@ -6,13 +6,13 @@ import torch
 from torch import Tensor
 from transformers import LogitsProcessorList
 
-from dlmdec.denoiser import Denoiser
-from dlmdec.models.base import Model, ModelState
-from dlmdec.profiler import Profiler
-from dlmdec.samplers.tokens import TokenSampler
-from dlmdec.state import DenoiseState, Step
-from dlmdec.stopping import StoppingCriterion, StoppingHistory
-from dlmdec.types.check import check_positive
+from fudec.denoiser import Denoiser
+from fudec.models.base import Model, ModelState
+from fudec.profiler import Profiler
+from fudec.samplers.tokens import TokenSampler
+from fudec.state import DenoiseState, Step
+from fudec.stopping import StoppingCriterion, StoppingHistory
+from fudec.types.check import check_positive
 
 
 class Decoder(metaclass=abc.ABCMeta):

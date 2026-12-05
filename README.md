@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg">
-    <img src="docs/banner-light.svg" alt="dlmdec" width="70%">
+    <img src="docs/banner-light.svg" alt="fudec" width="70%">
   </picture>
 </p>
 
@@ -28,13 +28,13 @@ from transformers.models.diffusion_gemma.generation_diffusion_gemma import (
     LinearTemperatureScheduleLogitsProcessor,
 )
 
-from dlmdec.decoder import DecoderDlm
-from dlmdec.denoiser import Denoiser, RenoiseUniform
-from dlmdec.models.diffusion_gemma import DiffusionGemma
-from dlmdec.rng import new_rng
-from dlmdec.samplers.positions import EntropyBound
-from dlmdec.samplers.tokens import Argmax, Categorical
-from dlmdec.stopping import And, MeanEntropy, Patience
+from fudec.decoder import DecoderDlm
+from fudec.denoiser import Denoiser, RenoiseUniform
+from fudec.models.diffusion_gemma import DiffusionGemma
+from fudec.rng import new_rng
+from fudec.samplers.positions import EntropyBound
+from fudec.samplers.tokens import Argmax, Categorical
+from fudec.stopping import And, MeanEntropy, Patience
 
 repo = "google/diffusiongemma-26B-A4B-it"
 tokenizer = AutoTokenizer.from_pretrained(repo)

@@ -5,7 +5,7 @@ from typing import Self, override
 import torch
 from torch import Tensor
 
-from dlmdec.types.check import check_positive
+from fudec.types.check import check_positive
 
 
 class StoppingHistory(metaclass=abc.ABCMeta):

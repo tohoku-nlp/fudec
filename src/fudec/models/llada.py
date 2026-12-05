@@ -6,7 +6,7 @@ from torch import Tensor
 from torch.nn.utils.rnn import pad_sequence
 from transformers import PreTrainedModel
 
-from dlmdec.models.base import Model, ModelState
+from fudec.models.base import Model, ModelState
 
 
 @dataclass(eq=False)

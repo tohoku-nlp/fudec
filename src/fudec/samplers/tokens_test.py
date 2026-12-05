@@ -1,6 +1,6 @@
 import torch
 
-from dlmdec.rng import new_rng
+from fudec.rng import new_rng
 
 from .tokens import Argmax, Categorical
 

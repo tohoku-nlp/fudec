@@ -6,14 +6,14 @@ from pytest_mock import MockerFixture
 from torch import Tensor
 from transformers import LogitsProcessorList
 
-from dlmdec.denoiser import Commit, CommitUnmasked, Denoiser, RenoiseUniform, Resample
-from dlmdec.models.base import Model
-from dlmdec.models.diffusion_gemma import DiffusionGemma
-from dlmdec.models.llada import Llada
-from dlmdec.models.sumi import Sumi, SumiState
-from dlmdec.profiler import Profiler
-from dlmdec.rng import new_rng
-from dlmdec.samplers.positions import (
+from fudec.denoiser import Commit, CommitUnmasked, Denoiser, RenoiseUniform, Resample
+from fudec.models.base import Model
+from fudec.models.diffusion_gemma import DiffusionGemma
+from fudec.models.llada import Llada
+from fudec.models.sumi import Sumi, SumiState
+from fudec.profiler import Profiler
+from fudec.rng import new_rng
+from fudec.samplers.positions import (
     All,
     ConfidenceGainMax,
     ConfidenceProb,
@@ -21,10 +21,10 @@ from dlmdec.samplers.positions import (
     PositionSampler,
     Random,
 )
-from dlmdec.samplers.tokens import Argmax, Categorical, TokenSampler
-from dlmdec.samplers.topk import BalancedBlkLen, BalancedCeil, Fixed
-from dlmdec.state import DenoiseState, Step
-from dlmdec.stopping import And, MeanEntropy, Patience
+from fudec.samplers.tokens import Argmax, Categorical, TokenSampler
+from fudec.samplers.topk import BalancedBlkLen, BalancedCeil, Fixed
+from fudec.state import DenoiseState, Step
+from fudec.stopping import And, MeanEntropy, Patience
 
 from .decoder import DecoderDlm
 

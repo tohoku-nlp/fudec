@@ -9,9 +9,9 @@ from transformers import (
     DiffusionGemmaTextConfig,
 )
 
-from dlmdec.models.diffusion_gemma import DiffusionGemma
-from dlmdec.models.llada import Llada
-from dlmdec.models.sumi import Sumi
+from fudec.models.diffusion_gemma import DiffusionGemma
+from fudec.models.llada import Llada
+from fudec.models.sumi import Sumi
 
 
 @pytest.fixture(scope="module")

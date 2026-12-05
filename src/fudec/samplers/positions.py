@@ -6,9 +6,9 @@ from typing import override
 import torch
 from torch import Tensor
 
-from dlmdec.samplers import topk
-from dlmdec.samplers.schedules import Schedule
-from dlmdec.state import DenoiseState, Step
+from fudec.samplers import topk
+from fudec.samplers.schedules import Schedule
+from fudec.state import DenoiseState, Step
 
 
 class PositionSampler(metaclass=abc.ABCMeta):

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Self
 
-from dlmdec.types.func import Option
+from fudec.types.func import Option
 
 _prf_ctx: ContextVar[tuple[Profiler, tuple[str, ...]] | None] = ContextVar(
     "_prf_ctx", default=None

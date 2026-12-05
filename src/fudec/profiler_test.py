@@ -47,7 +47,7 @@ class TestProfiler:
     @pytest.mark.parametrize("nitems", [1, 2])
     def test_measure(self, monkeypatch: pytest.MonkeyPatch, nitems: int) -> None:
         clock = iter([1.0, 3.0, 5.0, 8.0])
-        monkeypatch.setattr("dlmdec.profiler.perf_counter", lambda: next(clock))
+        monkeypatch.setattr("fudec.profiler.perf_counter", lambda: next(clock))
         profiler = Profiler()
 
         with profiler.profile():
@@ -91,7 +91,7 @@ class TestCurrentProfiler:
         assert profiler.result()["forward"].nitems == 2
 
     def test_measure_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("dlmdec.profiler.perf_counter", pytest.fail)
+        monkeypatch.setattr("fudec.profiler.perf_counter", pytest.fail)
 
         with Profiler.current().measure("forward"):
             executed = True

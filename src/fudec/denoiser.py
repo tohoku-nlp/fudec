@@ -4,10 +4,10 @@ from typing import assert_never
 import torch
 from torch import Tensor
 
-from dlmdec.samplers.kernels import AncestralUniform
-from dlmdec.samplers.positions import PositionSampler
-from dlmdec.samplers.tokens import TokenSampler
-from dlmdec.state import DenoiseState, Step
+from fudec.samplers.kernels import AncestralUniform
+from fudec.samplers.positions import PositionSampler
+from fudec.samplers.tokens import TokenSampler
+from fudec.state import DenoiseState, Step
 
 
 @dataclass(frozen=True)

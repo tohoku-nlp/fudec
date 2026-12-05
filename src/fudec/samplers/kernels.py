@@ -4,9 +4,9 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
-from dlmdec import ops
-from dlmdec.samplers.schedules import Schedule
-from dlmdec.state import DenoiseState, Step
+from fudec import ops
+from fudec.samplers.schedules import Schedule
+from fudec.state import DenoiseState, Step
 
 
 @dataclass

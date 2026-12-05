@@ -1,4 +1,4 @@
-"""Configures the dlmdec documentation build."""
+"""Configures the fudec documentation build."""
 
 from typing import override
 
@@ -6,7 +6,7 @@ from docutils import nodes
 from sphinx.application import Sphinx
 from sphinx.ext.autosummary import Autosummary
 
-project = "dlmdec"
+project = "fudec"
 author = "Hiroyuki Deguchi"
 
 extensions = [
@@ -26,7 +26,7 @@ exclude_patterns = [
 
 apidoc_modules = [
     {
-        "path": "../src/dlmdec",
+        "path": "../src/fudec",
         "destination": "_api",
         "exclude_patterns": ["**/*_test.py", "**/conftest.py"],
         "separate_modules": True,

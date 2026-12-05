@@ -1,6 +1,6 @@
 import torch
 
-from dlmdec.state import Step
+from fudec.state import Step
 
 from .topk import (
     BalancedBlkLen,

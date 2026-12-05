@@ -3,5 +3,5 @@
 ```{toctree}
 :maxdepth: 2
 
-_api/dlmdec
+_api/fudec
 ```

@@ -1,5 +1,5 @@
 [project]
-name = "dlmdec"
+name = "fudec"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -14,9 +14,6 @@ dependencies = [
     "torch>=2.15.0",
     "transformers>=5.22.1",
 ]
-
-[project.scripts]
-dlmdec = "dlmdec:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
@@ -40,7 +37,7 @@ docs = [
 ]
 
 [tool.coverage.run]
-source = ["src/dlmdec"]
+source = ["src/fudec"]
 omit = ["**/*_test.py", "**/conftest.py"]
 
 [tool.tox]
