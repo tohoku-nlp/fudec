@@ -1,8 +1,10 @@
 [project]
-name = "dlmdec"
+name = "fudec"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Hiroyuki Deguchi", email = "deguchi@tohoku.ac.jp" }
 ]
@@ -13,9 +15,6 @@ dependencies = [
     "transformers>=5.22.1",
 ]
 
-[project.scripts]
-dlmdec = "dlmdec:main"
-
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
@@ -23,6 +22,39 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "ptpython>=3.0.32",
+    "pyrefly>=1.5.2",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-mock>=3.17.0",
     "ruff>=0.17.4",
+    "tox>=4.67.19",
+]
+docs = [
+    "myst-parser>=5.2.0",
+    "sphinx>=9.2.0",
+    "sphinx-book-theme>=1.4.0",
+    "sphinx-design>=0.8.0",
+]
+
+[tool.coverage.run]
+source = ["src/fudec"]
+omit = ["**/*_test.py", "**/conftest.py"]
+
+[tool.tox]
+requires = ["tox-uv-bare"]
+env_list = ["py314", "py315"]
+
+[tool.tox.env_run_base]
+runner = "uv-venv-runner"
+package = "uv-editable"
+dependency_groups = ["dev", "docs"]
+pass_env = ["HF_HUB_OFFLINE", "HF_HOME", "HF_HUB_CACHE"]
+allowlist_externals = ["uv"]
+commands = [
+    ["pytest", "-q", "--tb=short", { replace = "posargs", extend = true }],
+    ["ruff", "check", "."],
+    ["ruff", "format", "--check", "."],
+    ["pyrefly", "check", "--python-interpreter-path", "{env_python}", "src"],
+    ["sphinx-build", "-W", "-b", "html", "docs", "{env_tmp_dir}/html"],
+    ["uv", "build", "--python", "{env_python}", "--out-dir", "{env_tmp_dir}/dist"],
 ]
