@@ -67,11 +67,12 @@ class All(PositionSampler):
 
 @dataclass
 class ConfidenceGainMax(PositionSampler):
-    """Selects positions by their potential probability gain.
+    r"""Selects positions by their potential probability gain.
 
-    The score is `max_v p(v) - p(z)`, where `p = softmax(logits)`
-    and `z` is the current token. For a uniform prior, this is proportional
-    to the generalized confidence heuristic of von Rütte et al.
+    The score is :math:`\max_v p(v) - p(z)`, where
+    :math:`p = \operatorname{softmax}(\mathrm{logits})` and :math:`z`
+    is the current token. For a uniform prior, this is proportional to
+    the generalized confidence heuristic of von Rütte et al.
     (2026, Appendix A.1, Eq. 9).
 
     Attributes:
@@ -110,10 +111,11 @@ class ConfidenceGainMax(PositionSampler):
 
 @dataclass
 class ConfidenceProb(PositionSampler):
-    """Selects positions by the predicted probability of sampled tokens.
+    r"""Selects positions by the predicted probability of sampled tokens.
 
-    The score is `p(z_hat)`, where `p = softmax(logits)` and `z_hat`
-    is the sampled token.
+    The score is :math:`p(\hat{z})`, where
+    :math:`p = \operatorname{softmax}(\mathrm{logits})` and
+    :math:`\hat{z}` is the sampled token.
 
     Attributes:
         k_policy (topk.KPolicy): Policy for the number of positions to update.
