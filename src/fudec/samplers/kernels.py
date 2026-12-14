@@ -11,54 +11,89 @@ from fudec.state import DenoiseState, Step
 
 @dataclass
 class AncestralUniform:
-    """Computes reverse transition logits for uniform diffusion.
+    r"""Computes reverse transition logits for uniform diffusion.
 
-    In forward uniform diffusion, the distribution at time `u` given the
-    clean token `x_0` is a mixture of a point mass at `x_0` with weight
-    `alpha_u` and the uniform distribution over `V` tokens with weight
-    `1 - alpha_u`.
+    In forward uniform diffusion, the distribution at time :math:`u` given
+    the clean token :math:`x_0` is a mixture of a point mass at :math:`x_0`
+    with weight :math:`\alpha_u` and the uniform distribution over
+    :math:`V` tokens with weight :math:`1 - \alpha_u`.
 
-        alpha_u := sigmoid(log_snr_u) = 1 / (1 + exp(-log_snr_u))
+    .. math::
 
-    From `s` to `t` (`0 <= s < t`), the forward transition copies its
-    input with probability `rho` and resamples uniformly with probability
-    `1 - rho`. The copy weights compose as `alpha_s * rho = alpha_t`.
-    For input token `v` and observed token `j`:
+        \alpha_u := \operatorname{sigmoid}(\log \mathrm{SNR}_u)
+        = \frac{1}{1 + \exp(-\log \mathrm{SNR}_u)}
 
-        rho := alpha_t / alpha_s
-        q(x_t=j | x_s=v) = rho * 1[v == j] + (1 - rho) / V
+    From :math:`s` to :math:`t` (:math:`0 \leq s < t`), the forward
+    transition copies its input with probability :math:`\rho` and
+    resamples uniformly with probability :math:`1 - \rho`.
+    The copy weights compose as :math:`\alpha_s \rho = \alpha_t`.
+    For input token :math:`v` and observed token :math:`j`:
 
-    Given `x_0`, the forward and reverse conditionals factor the same
-    joint distribution in opposite orders.
+    .. math::
 
-        q(x_s=v, x_t=j | x_0)
-            = q(x_s=v | x_0) * q(x_t=j | x_s=v, x_0)
-            = q(x_t=j | x_0) * q(x_s=v | x_t=j, x_0)
+        \begin{aligned}
+        \rho &:= \frac{\alpha_t}{\alpha_s} \\
+        q(x_t = j \mid x_s = v)
+            &= \rho \mathbf{1}[v = j] + \frac{1 - \rho}{V}
+        \end{aligned}
 
-    The forward process is Markov, so `q(x_t=j | x_s=v, x_0)` equals
-    `q(x_t=j | x_s=v)` above. Solving for the reverse conditional gives
-    Bayes' rule.
+    Given :math:`x_0`, the forward and reverse conditionals factor the
+    same joint distribution in opposite orders.
 
-        q(x_s=v | x_t=j, x_0)
-            = q(x_t=j | x_s=v) * q(x_s=v | x_0) / q(x_t=j | x_0)
+    .. math::
 
-    At generation time, average the prior `q(x_s=v | x_0)` over the
-    model's clean-token prediction `f` to obtain `a(v)`. The model's
-    reverse transition probability is the normalized product of this
-    prior and the forward likelihood. ::
+        \begin{aligned}
+        q(x_s = v, x_t = j \mid x_0)
+            &= q(x_s = v \mid x_0) \, q(x_t = j \mid x_s = v, x_0) \\
+            &= q(x_t = j \mid x_0) \, q(x_s = v \mid x_t = j, x_0)
+        \end{aligned}
 
-        f(v) := softmax(model_logits)[v]
-        a(v) := alpha_s * f(v) + (1 - alpha_s) / V
-        p_theta(x_s=v | x_t)
-            = a(v) * q(x_t=j | x_s=v) / sum_v' (a(v') * q(x_t=j | x_s=v'))
+    The forward process is Markov, so :math:`q(x_t = j \mid x_s = v, x_0)`
+    equals :math:`q(x_t = j \mid x_s = v)` above. Solving for the reverse
+    conditional gives Bayes' rule.
+
+    .. math::
+
+        q(x_s = v \mid x_t = j, x_0)
+        = \frac{
+            q(x_t = j \mid x_s = v) \, q(x_s = v \mid x_0)
+        }{
+            q(x_t = j \mid x_0)
+        }
+
+    At generation time, average the prior :math:`q(x_s = v \mid x_0)`
+    over the model's clean-token prediction :math:`f` to obtain
+    :math:`a(v)`. The model's reverse transition probability is the
+    normalized product of this prior and the forward likelihood.
+
+    .. math::
+
+        \begin{aligned}
+        f(v) &:= \operatorname{softmax}(\mathrm{model\_logits})_v \\
+        a(v) &:= \alpha_s f(v) + \frac{1 - \alpha_s}{V} \\
+        p_\theta(x_s = v \mid x_t)
+            &= \frac{
+                a(v) \, q(x_t = j \mid x_s = v)
+            }{
+                \sum_{v'} a(v') \, q(x_t = j \mid x_s = v')
+            }
+        \end{aligned}
 
     This class computes the log of that product as a reverse transition
     logit. Softmax supplies the normalization over the vocabulary.
 
-        reverse_logit(v) := log(a(v) * (rho * 1[v == j] + (1 - rho) / V))
-                          = log(a(v)) + log(rho * 1[v == j] + (1 - rho) / V)
-        p_theta(x_s=v | x_t)
-            = exp(reverse_logit(v)) / sum_v' exp(reverse_logit(v'))
+    .. math::
+
+        \begin{aligned}
+        \ell(v)
+            &:= \log \left(
+                a(v) \left(\rho \mathbf{1}[v = j] + \frac{1 - \rho}{V}\right)
+            \right) \\
+            &= \log a(v)
+                + \log \left(\rho \mathbf{1}[v = j] + \frac{1 - \rho}{V}\right) \\
+        p_\theta(x_s = v \mid x_t)
+            &= \frac{\exp(\ell(v))}{\sum_{v'} \exp(\ell(v'))}
+        \end{aligned}
 
     If the noise level does not change in the next denoising step,
     the returned logits assign probability 1 to the current token,

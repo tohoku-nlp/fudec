@@ -2,7 +2,7 @@ import math
 
 
 def softplus(x: float) -> float:
-    """Computes `log(1 + exp(x))` without overflow."""
+    r"""Computes :math:`\log(1 + \exp(x))` without overflow."""
     return max(x, 0.0) + math.log1p(math.exp(-abs(x)))
 
 
