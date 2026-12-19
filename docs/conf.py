@@ -30,6 +30,8 @@ apidoc_modules = [
         "destination": "_api",
         "exclude_patterns": ["**/*_test.py", "**/conftest.py"],
         "separate_modules": True,
+        "module_first": True,
+        "max_depth": 1,
         "automodule_options": {"members", "show-inheritance", "undoc-members"},
     },
 ]

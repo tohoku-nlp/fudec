@@ -29,11 +29,12 @@ from transformers.models.diffusion_gemma.generation_diffusion_gemma import (
 )
 
 from fudec.decoder import DecoderDlm
-from fudec.denoiser import Denoiser, RenoiseUniform
+from fudec.denoiser import Denoiser
 from fudec.models.diffusion_gemma import DiffusionGemma
 from fudec.rng import new_rng
 from fudec.samplers.positions import EntropyBound
 from fudec.samplers.tokens import Argmax, Categorical
+from fudec.samplers.updates import RenoiseUniform
 from fudec.stopping import And, MeanEntropy, Patience
 
 repo = "google/diffusiongemma-26B-A4B-it"

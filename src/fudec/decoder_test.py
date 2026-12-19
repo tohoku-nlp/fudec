@@ -6,7 +6,7 @@ from pytest_mock import MockerFixture
 from torch import Tensor
 from transformers import LogitsProcessorList
 
-from fudec.denoiser import Commit, CommitUnmasked, Denoiser, RenoiseUniform, Resample
+from fudec.denoiser import Denoiser
 from fudec.models.base import Model
 from fudec.models.diffusion_gemma import DiffusionGemma
 from fudec.models.llada import Llada
@@ -23,6 +23,7 @@ from fudec.samplers.positions import (
 )
 from fudec.samplers.tokens import Argmax, Categorical, TokenSampler
 from fudec.samplers.topk import BalancedBlkLen, BalancedCeil, Fixed
+from fudec.samplers.updates import Commit, CommitUnmasked, RenoiseUniform, Resample
 from fudec.state import DenoiseState, Step
 from fudec.stopping import And, MeanEntropy, Patience
 

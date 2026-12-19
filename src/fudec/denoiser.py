@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import assert_never
 
 import torch
 from torch import Tensor
@@ -7,36 +6,8 @@ from torch import Tensor
 from fudec.samplers.kernels import AncestralUniform
 from fudec.samplers.positions import PositionSampler
 from fudec.samplers.tokens import TokenSampler
+from fudec.samplers.updates import UpdateStrategy
 from fudec.state import DenoiseState, Step
-
-
-@dataclass(frozen=True)
-class Resample:
-    """Keeps selected positions available for later updates."""
-
-
-@dataclass(frozen=True)
-class Commit:
-    """Commits all selected positions."""
-
-
-@dataclass(frozen=True)
-class CommitUnmasked:
-    """Commits selected positions whose proposed token is not MASK.
-
-    Attributes:
-        mask_id (int): Mask token ID.
-    """
-
-    mask_id: int
-
-
-@dataclass(frozen=True)
-class RenoiseUniform:
-    """Replaces unselected noise positions with uniform noise."""
-
-
-type UpdateStrategy = Resample | Commit | CommitUnmasked | RenoiseUniform
 
 
 @dataclass
@@ -85,27 +56,6 @@ class Denoiser:
             state, proposal_logits, sampled_tokens, step, rngs
         )
 
-        tokens = torch.where(selected_mask, sampled_tokens, state.tokens)
-
-        match self.update_strategy:
-            case Resample():
-                noise_mask = state.noise_mask
-            case Commit():
-                noise_mask = state.noise_mask & ~selected_mask
-            case CommitUnmasked(mask_id=mask_id):
-                commit_mask = selected_mask & (sampled_tokens != mask_id)
-                noise_mask = state.noise_mask & ~commit_mask
-            case RenoiseUniform():
-                noise_mask = state.noise_mask
-                renoise_mask = noise_mask & ~selected_mask
-
-                vsz = logits.shape[-1]
-                random_tokens = torch.empty_like(state.tokens)
-                for row, rng in zip(random_tokens, rngs, strict=True):
-                    row.random_(vsz, generator=rng)
-
-                tokens = torch.where(renoise_mask, random_tokens, tokens)
-            case _ as unreachable:
-                assert_never(unreachable)
-
-        return DenoiseState(tokens, noise_mask)
+        return self.update_strategy.update(
+            state, proposal_logits, sampled_tokens, selected_mask, rngs
+        )
