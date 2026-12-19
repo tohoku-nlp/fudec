@@ -55,10 +55,10 @@
 .. autosummary-with-references::
    :signatures: none
 
-   ~fudec.denoiser.Resample
-   ~fudec.denoiser.Commit
-   ~fudec.denoiser.CommitUnmasked
-   ~fudec.denoiser.RenoiseUniform DiffusionGemma Team, 2026 <https://arxiv.org/abs/2608.00146>
+   ~fudec.samplers.updates.Resample
+   ~fudec.samplers.updates.Commit
+   ~fudec.samplers.updates.CommitUnmasked
+   ~fudec.samplers.updates.RenoiseUniform DiffusionGemma Team, 2026 <https://arxiv.org/abs/2608.00146>
 ```
 
 ## Noise schedules

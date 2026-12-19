@@ -1,4 +1,3 @@
-import pytest
 import torch
 from pytest_mock import MockerFixture
 
@@ -7,99 +6,13 @@ from fudec.samplers.kernels import AncestralUniform
 from fudec.samplers.positions import All, ScheduledBernoulli
 from fudec.samplers.schedules import Linear
 from fudec.samplers.tokens import Argmax, Categorical
+from fudec.samplers.updates import Commit, Resample
 from fudec.state import DenoiseState, Step
 
-from .denoiser import (
-    Commit,
-    CommitUnmasked,
-    Denoiser,
-    RenoiseUniform,
-    Resample,
-    UpdateStrategy,
-)
+from .denoiser import Denoiser
 
 
 class TestDenoiser:
-    @pytest.mark.parametrize(
-        ("strategy", "expected_mask"),
-        [
-            (Resample(), [True, False, True]),
-            (Commit(), [False, False, False]),
-        ],
-    )
-    def test_denoise(self, strategy: UpdateStrategy, expected_mask: list[bool]) -> None:
-        bsz, blk_len = 1, 3
-        state = DenoiseState(
-            tokens=torch.zeros((bsz, blk_len), dtype=torch.long),
-            noise_mask=torch.tensor([[True, False, True]]),
-        )
-        logits = torch.tensor(
-            [
-                [
-                    [0.0, 1.0],
-                    [0.0, 4.0],
-                    [0.0, 3.0],
-                ]
-            ]
-        )
-        denoiser = Denoiser(
-            token_sampler=Argmax(),
-            position_sampler=All(),
-            update_strategy=strategy,
-        )
-
-        actual = denoiser.denoise(state, logits, Step(0, 1), [])
-
-        torch.testing.assert_close(actual.tokens, torch.tensor([[1, 0, 1]]))
-        torch.testing.assert_close(actual.noise_mask, torch.tensor([expected_mask]))
-
-        torch.testing.assert_close(state.tokens, torch.zeros_like(state.tokens))
-        torch.testing.assert_close(
-            state.noise_mask, torch.tensor([[True, False, True]])
-        )
-
-    def test_denoise_commit_unmasked(self) -> None:
-        mask_id = 0
-        state = DenoiseState(
-            torch.tensor([[mask_id, mask_id]]),
-            torch.tensor([[True, True]]),
-        )
-        logits = torch.tensor([[[1.0, 0.0], [0.0, 1.0]]])
-        denoiser = Denoiser(Argmax(), All(), CommitUnmasked(mask_id))
-
-        actual = denoiser.denoise(state, logits, Step(0, 2), [])
-
-        torch.testing.assert_close(actual.noise_mask, torch.tensor([[True, False]]))
-
-    def test_denoise_renoise_uniform(self, mocker: MockerFixture) -> None:
-        state = DenoiseState(
-            torch.tensor([[1, 2, 3]]),
-            torch.tensor([[True, True, False]]),
-        )
-        logits = torch.zeros((1, 3, 8))
-        logits[..., 6] = 1.0
-
-        position_sampler = All()
-        mocker.patch.object(
-            position_sampler,
-            "sample",
-            return_value=torch.tensor([[True, False, False]]),
-        )
-
-        def draw_noise(
-            row: torch.Tensor, vsz: int, *, generator: torch.Generator
-        ) -> torch.Tensor:
-            return row.fill_(7)
-
-        mocker.patch.object(torch.Tensor, "random_", draw_noise)
-        denoiser = Denoiser(Argmax(), position_sampler, RenoiseUniform())
-
-        actual = denoiser.denoise(
-            state, logits, Step(0, 2), [new_rng(0, logits.device)]
-        )
-
-        torch.testing.assert_close(actual.tokens, torch.tensor([[6, 7, 3]]))
-
     def test_denoise_masked_ancestral(self) -> None:
         num_steps = 4
         mask_id = 0
@@ -124,17 +37,19 @@ class TestDenoiser:
         kernel = AncestralUniform(Linear())
         token_sampler = Argmax()
         position_sampler = All()
+        strategy = Resample()
         denoiser = Denoiser(
             token_sampler,
             position_sampler,
-            Resample(),
+            strategy,
             reverse_kernel=kernel,
         )
         kernel_logits = mocker.spy(kernel, "logits")
         token_sample = mocker.spy(token_sampler, "sample")
         pos_sample = mocker.spy(position_sampler, "sample")
+        update = mocker.spy(strategy, "update")
 
-        denoiser.denoise(state, logits, Step(0, 4), [])
+        actual = denoiser.denoise(state, logits, Step(0, 4), [])
 
         token_call = token_sample.call_args
         pos_call = pos_sample.call_args
@@ -145,3 +60,11 @@ class TestDenoiser:
         _, pos_logits, _, _, _ = pos_call.args
         torch.testing.assert_close(token_logits, kernel_logits.spy_return)
         torch.testing.assert_close(pos_logits, kernel_logits.spy_return)
+        update.assert_called_once_with(
+            state,
+            kernel_logits.spy_return,
+            token_sample.spy_return,
+            pos_sample.spy_return,
+            [],
+        )
+        assert actual is update.spy_return
