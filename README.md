@@ -1,18 +1,65 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg">
-    <img src="docs/banner-light.svg" alt="fudec" width="70%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tohoku-nlp/fudec/main/docs/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/tohoku-nlp/fudec/main/docs/banner-light.svg">
+    <img src="https://raw.githubusercontent.com/tohoku-nlp/fudec/main/docs/banner-light.svg" alt="fudec" width="70%">
   </picture>
 </p>
 
 <p align="center">
-A decoding library for discrete diffusion language models.
+A decoding library for diffusion language models.
 </p>
+
+<p align="center">
+  <a href="https://github.com/tohoku-nlp/fudec/actions/workflows/ci.yml">
+    <img src="https://github.com/tohoku-nlp/fudec/actions/workflows/ci.yml/badge.svg" alt="CI">
+  </a>
+  <a href="https://fudec.readthedocs.io/">
+    <img src="https://app.readthedocs.org/projects/fudec/badge/?version=latest" alt="Documentation">
+  </a>
+  <a href="https://pypi.org/project/fudec/">
+    <img src="https://img.shields.io/pypi/v/fudec" alt="PyPI">
+  </a>
+  <a href="https://github.com/tohoku-nlp/fudec/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/badge/python-3.14%20%7C%203.15-blue" alt="Tested Python versions">
+  </a>
+  <a href="https://github.com/tohoku-nlp/fudec/blob/main/LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT">
+  </a>
+</p>
+
+> **Note**
+>
+> fudec is currently in beta. Future releases may introduce breaking changes to the API and decoding behavior.
+
+## Features
+
+- 🧩 **Composable**: A modular design lets you combine token samplers, position samplers, and update strategies.
+- λ **Functional**: A stateless decoder makes it easy to debug, test, and compose components.
+- 🎲 **Reproducible**: Independent random number generators let you fix the seed for each sequence.
+
+<!-- name-origin -->
+*fudec* comes from dif<ins>fu</ins>sion <ins>dec</ins>oding, with a nod to Japanese calligraphy.<br>
+[Sumi](https://github.com/tohoku-nlp/sumi), a diffusion language model, is the ink (墨, *sumi*), and *fudec* is the brush (筆, *fude*) that turns ink into words.
+<!-- /name-origin -->
 
 ## Installation
 
-Run `uv sync` (Python 3.14 or later).
+fudec requires Python 3.14 or later.
+
+```bash
+pip install fudec
+```
+
+### From source
+
+Clone the repository and install the dependencies with [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/tohoku-nlp/fudec.git
+cd fudec
+uv sync
+```
 
 ## Quick start
 
@@ -171,4 +218,4 @@ Each row shows how to configure a decoder.
 
 ## License
 
-This library is mainly developed by [Hiroyuki Deguchi](https://sites.google.com/view/hdeguchi) and licensed under the [MIT License](LICENSE).
+This library is mainly developed by [Hiroyuki Deguchi](https://sites.google.com/view/hdeguchi) and licensed under the [MIT License](https://github.com/tohoku-nlp/fudec/blob/main/LICENSE).

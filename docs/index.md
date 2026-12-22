@@ -1,6 +1,6 @@
 # fudec
 
-A library for decoding of discrete diffusion language models.
+A decoding library for diffusion language models.
 
 ````{grid} 1 1 2 2
 :gutter: 3
@@ -31,6 +31,11 @@ Implemented decoding components.
 :link-type: doc
 ~~~
 ````
+
+```{include} ../README.md
+:start-after: "<!-- name-origin -->"
+:end-before: "<!-- /name-origin -->"
+```
 
 ```{toctree}
 :hidden:
